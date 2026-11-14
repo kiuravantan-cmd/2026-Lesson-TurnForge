@@ -382,7 +382,13 @@ namespace TF.Composition
                 bool commandRegistered = 
                     accessor.Register<BattleCommandData, BattleCommandDataRecord>("BattleCommandData");
 
-                if (!combatantsRegistered || !commandRegistered)
+                bool cardsRegistered =
+                    accessor.Register<CardMaster, CardMasterRecord>("CardMaster");
+
+                bool presetsRegistered =
+                    accessor.Register<DeckPresetData, DeckPresetDataRecord>("DeckPresetData");
+
+                if (!combatantsRegistered || !commandRegistered || !cardsRegistered || !presetsRegistered)
                 {
                     Debug.LogError("マスタを登録できませんでした。登録・初期化の重複を確認してください。",this);
                     return false;

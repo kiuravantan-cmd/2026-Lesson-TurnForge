@@ -192,6 +192,11 @@ namespace Editor.MasterData
                 return !string.IsNullOrEmpty(value) && bool.Parse(value);
             }
 
+            if (type.IsEnum)
+            {
+                return Enum.Parse(type, value);
+            }
+
             return value;
         }
     }
