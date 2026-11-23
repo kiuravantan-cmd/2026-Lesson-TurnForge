@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using TF.Battle;
 using TF.Battle.AI;
+using TF.Battle.Decks;
 using TF.Battle.Factories;
 using TF.Battle.Flow;
 using TF.Battle.Models;
@@ -20,7 +21,6 @@ using TF.UI.GameFlow;
 using TF.UI.Result;
 using TF.UI.Title;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace TF.Composition
 {
@@ -62,6 +62,21 @@ namespace TF.Composition
         [SerializeField] private ResultView _resultView;
 
         /// <summary>
+        /// 使用するデッキ構築ルールのID
+        /// </summary>
+        [SerializeField] private ulong _deckRuleId = 1;
+
+        /// <summary>
+        /// プレイヤーのプリセットID
+        /// </summary>
+        [SerializeField] private ulong _playerPresetId = 1;
+
+        /// <summary>
+        /// CPUのプリセットID
+        /// </summary>
+        [SerializeField] private ulong _cpuPresetId = 2;
+
+        /// <summary>
         /// 各画面のUI選択を管理するコンポーネント
         /// </summary>
         [SerializeField]
@@ -87,11 +102,6 @@ namespace TF.Composition
         /// このRootがRunnerを初期化したか
         /// </summary>
         private bool _ownsRunner;
-        
-        /// <summary>
-        /// 現在のHPや行動する番を覚えておくモデル
-        /// </summary>
-        private BattleModel _battleModel;
 
         /// <summary>
         /// 入力受付と演出待ちを管理する進行処理
@@ -104,7 +114,7 @@ namespace TF.Composition
         private bool _isReleased = false;
 
         /// <summary>
-        /// ーム全体の進行管理
+        /// ゲーム全体の進行管理
         /// </summary>
         private GameFlowController _gameFlow;
         
@@ -165,7 +175,7 @@ namespace TF.Composition
         /// <summary>
         /// 途中のバトルから再開できるか
         /// </summary>
-        public bool CanResumeBattle => _battleSessionService?.HasResumeData == true;
+        public bool CanResumeBattle => false; // カード戦の保存・復元は第4節で接続する。
 
         private void Awake()
         {
@@ -388,7 +398,10 @@ namespace TF.Composition
                 bool presetsRegistered =
                     accessor.Register<DeckPresetData, DeckPresetDataRecord>("DeckPresetData");
 
-                if (!combatantsRegistered || !commandRegistered || !cardsRegistered || !presetsRegistered)
+                bool deckRulesRegistered =
+                    accessor.Register<DeckRuleData, DeckRuleRecord>("DeckRuleData");
+
+                if (!combatantsRegistered || !commandRegistered || !cardsRegistered || !presetsRegistered || !deckRulesRegistered)
                 {
                     Debug.LogError("マスタを登録できませんでした。登録・初期化の重複を確認してください。",this);
                     return false;
@@ -408,113 +421,86 @@ namespace TF.Composition
         /// <summary>
         /// 読み込み済みマスタから、1戦分のオブジェクトを作る。
         /// </summary>
-        // TODO LESSON02-10: 第2回・2〜3コマ目で操作方式の設定と入力切り替え用クラスを追加・接続する。
-        // 方式を覚え、選択中の技を解除し、パッド・キーでは使用可能なボタンへフォーカスを置く。
-        // TODO LESSON02-11: 第2回・4コマ目で未接続パッドの案内と設定へ戻る操作を接続する。
-        // 戦闘入力を止めても、方式を選び直すキーボード・クリックの入口は残す。
         private bool TryComposeBattle(bool resumeSaveBattle)
         {
-            // TODO LESSON05-02: この手動の組み立てをVContainerへ移行する。
-            // 第5回・2〜3コマ目: LifetimeScopeでModel・Rules・Presenter・CPUなどの依存を登録する。
-            // 戦闘ごとにスコープを作成・破棄し、再戦時に状態・購読・CPUを持ち越さない。
-            // IBattleCommandSelectorの登録を変え、自作CPUへ差し替える。
-            // 戦闘単位の寿命と破棄順を保ち、CPUの実装を登録で差し替える。
-            MasterDataAccessor accessor = MasterDataAccessor.Instance;
-            if (accessor == null || !accessor.IsInitialized)
+            // カード戦の保存・復元は第4節で接続する。
+            if (resumeSaveBattle)
             {
                 return false;
             }
 
-            bool shouldResume = resumeSaveBattle && CanResumeBattle;
-            Debug.Log($"[Load_3 復元するか] shouldResume={shouldResume}" +
-                $"再開データあり={_battleSessionService.HasResumeData}", this);
-
-            ulong firstId = shouldResume
-                ? _battleSessionService.CurrentData.FirstCombatantId
-                : _firstCombatantId;
-            ulong secondId = shouldResume
-                ? _battleSessionService.CurrentData.SecondCombatantId
-                : _secondCombatantId;
-            
-            if (!accessor.TryGetById(firstId, out BattleCombatantDataRecord firstCombatant))
+            if (!TryCreatePresetCardBattle(MasterDataAccessor.Instance,
+                _deckRuleId, _playerPresetId, _cpuPresetId,
+                out var decks, out var flow, out string error))
             {
-                Debug.LogError($"参加者マスタがありません：ID {firstId}", this);
+                Debug.LogError(error, this);
                 return false;
             }
 
-            if (!accessor.TryGetById(secondId, out BattleCombatantDataRecord secondCombatant))
-            {
-                Debug.LogError($"参加者マスタがありません：ID {secondId}", this);
-                return false;
-            }
-            
-            // マスタから初期化状態を作るFactory
-            var factory = new BattleStateFactory();
-            if (!factory.TryCreateInitialState(firstCombatant, secondCombatant, out var initialState))
-            {
-                Debug.LogError("参加者マスタの初期能力が不正です。", this);
-                return false;
-            }
-
-            if (shouldResume && !_battleSessionService.TryRestore(initialState, firstId, secondId, out initialState))
-            {
-                Debug.LogError($"途中のバトルを復元できませんでした。保存データは上書きしません。");
-                return false;
-            }
-
-            _activeFirstCombatantId = firstId;
-            _activeSecondCombatantId = secondId;
-
-            // コマンドマスタを使用する戦闘ルール
-            var rules = new BattleRules(accessor.GetAll<BattleCommandDataRecord>());
-
-            if (!rules.IsConfigured)
-            {
-                Debug.LogError("コマンドマスタの構成が不正です。", this);
-                return false;
-            }
-            
-            _battleModel = new BattleModel(rules, initialState);
-            _battleFlow = new BattleFlowController(_battleModel);
-
-            // Presenterの初期化の前に、行動受付状態へ進める
-            if (!_battleFlow.TryStartBattle())
-            {
-                Debug.LogError("戦闘の開始に失敗しました。", this);
-                return false;
-            }
-
-            // オフラインではFirstをプレイヤーの操作側にする
-            _battlePresenter = new BattlePresenter(_battleView, _battleModel, _battleFlow, BattleSide.First);
-            _battlePresenter.BattleFinished += HandleBattleFinised;
+            _battleFlow = flow;
+            _battlePresenter = new BattlePresenter(_battleView, flow, decks, BattleSide.First);
+            _battlePresenter.BattleFinished += HandleBattleFinished;
             _battlePresenter.PlayerTurnReady += HandlePlayerTurnReady;
-
             if (!_battlePresenter.TryInitialize())
             {
-                Debug.LogError("BattlePresenterの初期化に失敗しました。", this);
+                Debug.LogError("カード戦の画面を初期化できませんでした。", this);
                 return false;
             }
 
-            // CPUは通常攻撃を選択
-            IBattleCommandSelector selector = new AttackOnlyCommandSelector();
-
-            // プレイヤーと共通の行動実行・演出処理へ接続する
-            _battleCpu = new BattleCpuController(
-                _battleModel,
-                _battleFlow,
-                selector,
-                BattleSide.Second,
-                _battlePresenter.TryExecuteAsync);
-
+            _battleCpu = new BattleCpuController(flow, decks, BattleSide.Second,
+                _battlePresenter.TryPlayCardAsync, _battlePresenter.TryEndTurn);
             _battleCpu.Failed += HandleCpuFailed;
-
-            // CPUの更新をゲームロジックの実行順で登録
             if (!_scheduler.TryRegisterUpdate(_battleCpu, out _cpuRegistration, UpdateOrder.Simulation))
             {
-                Debug.LogError("CPUの更新登録に失敗しました。", this);
+                Debug.LogError("CPUの更新を登録できませんでした。", this);
                 return false;
             }
 
+            return true;
+        }
+
+        /// <summary>
+        /// マスターのプリセットからCPU単戦を作る
+        /// </summary>
+        /// <param name="accessor"></param>
+        /// <param name="ruleId"></param>
+        /// <param name="playerPresetId"></param>
+        /// <param name="cpuPresetId"></param>
+        /// <param name="decks"></param>
+        /// <param name="flow"></param>
+        /// <param name="error"></param>
+        /// <returns></returns>
+        private static bool TryCreatePresetCardBattle(
+            MasterDataAccessor accessor, ulong ruleId, ulong playerPresetId, ulong cpuPresetId,
+            out DeckValidator decks, out BattleFlowController flow, out string error)
+        {
+            decks = null;
+            flow = null;
+
+            if (accessor == null || !accessor.IsInitialized ||
+                !accessor.TryGetById(ruleId, out DeckRuleRecord rule))
+            {
+                error = "デッキ構築ルールを読み込めませんでした。";
+                return false;
+            }
+
+            if (!accessor.TryGetById(playerPresetId, out DeckPresetDataRecord playerPreset) ||
+                !playerPreset.TryCreateCardIds(out int[] playerIds) ||
+                !accessor.TryGetById(cpuPresetId, out DeckPresetDataRecord cpuPreset) ||
+                !cpuPreset.TryCreateCardIds(out int[] cpuIds))
+            {
+                error = "プリセットのデッキを読み込めませんでした。";
+                return false;
+            }
+
+            var validator = new DeckValidator(rule,
+                id => accessor.GetById<CardMasterRecord>((ulong)id));
+            if (!BattleFlowController.TryStartCardBattle(validator, playerIds, cpuIds, new System.Random(), out flow, out error))
+            {
+                return false;
+            }
+
+            decks = validator;
             return true;
         }
 
@@ -595,7 +581,7 @@ namespace TF.Composition
                 return false;
             }
 
-            HandlePlayerTurnReady(_battleModel.CurrentState);
+            HandlePlayerTurnReady(_battleFlow.State);
 
             // 戦闘画面への遷移後に、CPUの行動を許可する
             _battleCpu.SetEnabled(true);
@@ -643,20 +629,20 @@ namespace TF.Composition
             // モデルの参照を外す前に、演出の中断と購読解除を行う
             if (_battlePresenter != null)
             {
-                _battlePresenter.BattleFinished -= HandleBattleFinised;
+                _battlePresenter.BattleFinished -= HandleBattleFinished;
                 _battlePresenter.PlayerTurnReady -= HandlePlayerTurnReady;
                 _battlePresenter.Dispose();
                 _battlePresenter = null;
             }
 
             _battleFlow = null;
-            _battleModel = null;
+
         }
 
         /// <summary>
         /// 最後の演出が完了したら、結果画面へ進む
         /// </summary>
-        private void HandleBattleFinised(BattleState state)
+        private void HandleBattleFinished(BattleState state)
         {
             if (_isReleased || state == null || !state.IsFinished || _gameFlow.CurrentState != GameState.Battle)
             {
@@ -680,9 +666,6 @@ namespace TF.Composition
             {
                 Debug.LogError("結果画面へ遷移できませんでした。", this);
             }
-
-            // TODO LESSON03-09: 戦績の加算と保存を接続する。重複加算を防ぐ。
-            // 第3回・2コマ目: 終了した状態を一度だけ戦績へ加算し、変更があれば保存する。
         }
 
         /// <summary>
@@ -744,70 +727,21 @@ namespace TF.Composition
         }
 
         /// <summary>
-        /// 保存先を組み立て、戦績を初期化
-        /// </summary>
-        private bool TryInitializeBattleRecord ()
-        {
-            // TODO LESSON03-07: 保存先とServiceを組み立て、起動時の読み込みを接続する。
-            // TODO LESSON03-11: 第3回・3コマ目で戦闘再開用DTOと復元処理を追加する。
-            // 両者のHP・エネルギー・防御、番・番号、キャラクターID、操作方式を保存する。
-            // マスタから固定値を読み直し、保存データの値とIDを確認してから戦闘状態を復元する。
-            // 戦績DTOは勝敗数の保存用。戦闘途中の再開DTOとは分ける。
-            // 戦闘途中の状態・キャラクターID・操作設定の保存データも第3回で追加する。
-            return false;
-        }
-
-        /// <summary>
-        /// 未保存の戦績がある場合に保存を試みる
-        /// </summary>
-        private void SaveBattleRecordIfNeeded ()
-        {
-            // TODO LESSON03-08: 変更がある場合だけ保存し、失敗時は後で再試行する。
-            // 第3回・3コマ目: 戦闘途中の保存は次のターン開始時など、結果が確定した区切りへ接続する。
-            // オンラインの途中状態をローカル保存から単独で復元する処理は追加しない。
-            // 戦闘途中の保存はターン開始時に接続し、演出途中では保存しない。
-        }
-
-        /// <summary>
-        /// 第2回のUI接続前に、第1回の通常攻撃をゲーム本体で確認する。
-        /// </summary>
-        [ContextMenu("授業確認/第1回・プレイヤーの通常攻撃")]
-        private void ExecuteLessonAttack()
-        {
-            if (!Application.isPlaying || _isReleased
-                || CurrentState != GameState.Battle
-                || _battleModel?.CurrentState == null || _battlePresenter == null)
-            {
-                Debug.Log("Playモードでタイトルから戦闘画面へ進んでください。", this);
-                return;
-            }
-
-            // CPUの番や戦闘終了後の指示は、本体のルールで受け付けない。
-            var request = new TF.Battle.Commands.BattleActionRequest(
-                BattleSide.First, _battleModel.CurrentState.TurnNumber,
-                TF.Battle.Commands.BattleCommand.Attack);
-            _battlePresenter.TryExecuteAsync(request).Forget();
-        }
-
-        /// <summary>
         /// 破棄時に所有するリソースを解放
         /// </summary>
         private void OnDestroy()
         {
-            // TODO LESSON03-10: 終了時の未保存データの再保存を接続する。
-            // 第3回・2コマ目: 終了前に未保存の変更を保存する。終了時だけの保存に頼らない。
             SaveBattleSessionIfNeeded();
             Release();
         }
 
-        private bool TryInitializeBattleSession() {
+        private bool TryInitializeBattleSession()
+        {
             string dirPath = Path.Combine(Application.persistentDataPath, "Save");
-
-            Debug.Log($"[Load_1 起動時ロード] 保存フォルダ={dirPath}", this);
-
             ISaveStorage storage = new JsonFileSaveStorage(dirPath);
             _battleSessionService = new BattleSessionService(storage);
-            if (!_battleSessionService.TryLoad()) {
+            if (!_battleSessionService.TryLoad())
+            {
                 Debug.LogError("途中のバトルを読み込めませんでした。");
                 return false;
             }
@@ -820,26 +754,22 @@ namespace TF.Composition
 
         private void SaveBattleSessionIfNeeded()
         {
-            Debug.Log($"[Save_4 保存入り口]");
-
-            if (_battleSessionService == null) {
+            if (_battleSessionService == null)
+            {
                 return;
             }
 
             bool saved = _battleSessionService.TrySave();
-            Debug.Log($"[Save_4 保存結果]成功={saved}" +
-                $"未保存={_battleSessionService.HasUnsavedChanges}");
-
-            if (!saved) {
+            if (!saved)
+            {
                 Debug.LogWarning("途中のバトルを保存できませんでした。");
             }
         }
 
         private void HandlePlayerTurnReady(BattleState state)
         {
-            Debug.Log($"[Save_2 受信]");
-
-            if (_isReleased || CurrentState != GameState.Battle) {
+            if (_isReleased || CurrentState != GameState.Battle)
+            {
                 return;
             }
 
@@ -851,11 +781,11 @@ namespace TF.Composition
                 return;
             }
 
-            if (state == null || state.IsFinished || state.ActionSide != BattleSide.First) {
+            if (state == null || state.IsCardBattle || state.IsFinished || state.ActionSide != BattleSide.First) {
                 return;
             }
 
-            if (!ReferenceEquals(state, _battleModel?.CurrentState)) {
+            if (!ReferenceEquals(state, _battleFlow?.State)) {
                 return;
             }
 

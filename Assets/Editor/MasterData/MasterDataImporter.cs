@@ -23,7 +23,6 @@ namespace Editor.MasterData
         private const string EXPORT_FOLDER_PATH = "Assets/Data/MastaerData";
 
         private const string MASTER_DATA_CONTAINER_FORMAT = "TF.MasterData.{0},Assembly-CSharp";
-        private const string MASTER_DATA_RECORD_FORMAT = "TF.MasterData.{0}Record,Assembly-CSharp";
 
         [MenuItem("Tools/CSVを一括でMasterDataに変換")]
         public static void GenerateAllFromCSV()
@@ -49,7 +48,15 @@ namespace Editor.MasterData
 
                 // ファイル名から生成すべきSOのクラス名とレコードのクラス名を推測
                 Type soType = Type.GetType(string.Format(MASTER_DATA_CONTAINER_FORMAT, fileName));
-                Type recordType = Type.GetType(string.Format(MASTER_DATA_RECORD_FORMAT, fileName));
+
+                // コンテナの型引数からレコードの型を取得する
+                Type containerInterface = soType == null
+                    ? null
+                    : Array.Find(soType.GetInterfaces(),
+                                    type => type.IsGenericType
+                                         && type.GetGenericTypeDefinition() == typeof(TF.MasterData.IMasterDataContainer<>));
+
+                Type recordType = containerInterface?.GetGenericArguments()[0];
 
                 if (soType == null || recordType == null)
                 {

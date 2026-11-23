@@ -3,7 +3,9 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using TF.Battle.Commands;
+using TF.Battle.Decks;
 using TF.Battle.Models;
+using TF.UI.Common;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -13,190 +15,218 @@ using UnityEngine.UI;
 namespace TF.UI.Battle
 {
     /// <summary>
-    /// 戦闘状態の表示と、コマンド操作の通知を担当
+    /// 戦闘状態と手札を表示し、入力を通知する
     /// </summary>
-    [DisallowMultipleComponent]
     public sealed class BattleView : MonoBehaviour, IBattleView, ICancelHandler
     {
         /// <summary>
-        /// 1人目のHP・エネルギー表示
+        /// 先攻の状態表示
         /// </summary>
         [SerializeField] private TextMeshProUGUI _firstStatus;
 
         /// <summary>
-        /// 2人目のHP・エネルギー表示
+        /// 後攻の状態表示
         /// </summary>
         [SerializeField] private TextMeshProUGUI _secondStatus;
 
         /// <summary>
-        /// 今どちらの番かを表示
+        /// ラウンドの手番の表示
         /// </summary>
         [SerializeField] private TextMeshProUGUI _turnText;
 
         /// <summary>
-        /// 選択中のコマンド表示
+        /// 持ち越し指定の表示
         /// </summary>
         [SerializeField] private TextMeshProUGUI _selectionText;
 
         /// <summary>
-        /// 行動結果表示
+        /// 行動結果の表示
         /// </summary>
         [SerializeField] private TextMeshProUGUI _resultText;
 
         /// <summary>
-        /// 攻撃コマンドボタン
-        /// </summary>
-        [SerializeField] private Button _attackButton;
-
-        /// <summary>
-        /// 回復コマンドボタン
-        /// </summary>
-        [SerializeField] private Button _healButton;
-
-        /// <summary>
-        /// 防御コマンドボタン
-        /// </summary>
-        [SerializeField] private Button _guardButton;
-        
-        /// <summary>
-        /// チャージボタン
-        /// </summary>
-        [SerializeField] private Button _chargeButton;
-
-        /// <summary>
-        /// 必殺技ボタン
-        /// </summary>
-        [SerializeField] private Button _specialButton;
-
-        /// <summary>
-        /// 選択したコマンドを実行するボタン
+        /// カードを使用するボタン
         /// </summary>
         [SerializeField] private Button _confirmButton;
 
         /// <summary>
-        /// 選択中のコマンドを取り消すボタン
+        /// 選択を取り消すボタン
         /// </summary>
         [SerializeField] private Button _cancelButton;
 
         /// <summary>
-        /// Presenterから指定された入力受付状態
+        /// 持ち越しを切り替えるボタン
         /// </summary>
-        private bool _isInputEnabled = false;
+        [SerializeField] private Button _keepButton;
 
         /// <summary>
-        /// 選択中のコマンド。未選択の場合はnull
+        /// ターンを終了するボタン
         /// </summary>
-        private BattleCommand? _selectedCommand;
+        [SerializeField] private Button _endTurnButton;
 
         /// <summary>
-        /// Presenterから使用可能と通知されたコマンド
+        /// 手札の生成先
         /// </summary>
-        private readonly HashSet<BattleCommand> _availableCommands = new HashSet<BattleCommand>();
+        [SerializeField] private Transform _handRoot;
 
         /// <summary>
-        /// コマンドが選択されたときに通知
+        /// カード1枚のプレハブ
         /// </summary>
-        public event UnityAction<BattleCommand> CommandSelected;
+        [SerializeField] private BattleCardItemView _cardPrefab;
 
         /// <summary>
-        /// 決定操作を通知
+        /// 動的な手札を選択候補に登録する
         /// </summary>
-        public event UnityAction ConfirmRequested;
+        [SerializeField] private UiSelectionController _selectionController;
 
         /// <summary>
-        /// 選択中のコマンドの取り消し操作を通知
+        /// 生成済みのカードを表示
         /// </summary>
-        public event UnityAction CancelRequested;
+        private readonly List<BattleCardItemView> _items = new List<BattleCardItemView>();
 
         /// <summary>
-        /// ボタン操作の購読を開始
+        /// 選択状態を受け付けるか
+        /// </summary>
+        private bool _isInput;
+
+        /// <summary>
+        /// 選択中のカードを使用できるか
+        /// </summary>
+        private bool _isPlay;
+
+        /// <summary>
+        /// 選択を取り消せるか
+        /// </summary>
+        private bool _isCancel;
+
+        /// <summary>
+        /// 持ち越しを指定できるか
+        /// </summary>
+        private bool _isKeep;
+
+        public event Action<int, int> CardSelected;
+        public event Action ConfirmRequested;
+        public event Action CancelRequested;
+        public event Action KeepRequested;
+        public event Action EndTurnRequested;
+
+        /// <summary>
+        /// 表示時に操作を購読する
         /// </summary>
         private void OnEnable ()
         {
-            SetButtonListeners(true);
-            RefreshButtons();
+            _confirmButton.onClick.AddListener(Confirm);
+            _cancelButton.onClick.AddListener(Cancel);
+            _keepButton.onClick.AddListener(Keep);
+            _endTurnButton.onClick.AddListener(EndTurn);
+
+            _resultText.SetText(string.Empty);
+            RefreshControls();
         }
 
         /// <summary>
-        /// ボタン操作の購読を解除
+        /// 非表示時に購読を解除する
         /// </summary>
         private void OnDisable()
         {
-            SetButtonListeners(false);
+            _confirmButton.onClick.RemoveListener(Confirm);
+            _cancelButton.onClick.RemoveListener(Cancel);
+            _keepButton.onClick.RemoveListener(Keep);
+            _endTurnButton.onClick.RemoveListener(EndTurn);
         }
 
         /// <summary>
-        /// HP・エネルギー・行動する番を表示
+        /// 状態と手札の表示を更新する
         /// </summary>
-        public void Render(BattleState state)
+        public void Render(BattleState state, DeckValidator decks, BattleSide player, int? selected, int? keep)
         {
-            if (state == null)
+            _firstStatus.SetText(Format(state.FirstCombatant));
+            _secondStatus.SetText(Format(state.SecondCombatant));
+
+            // 決着するまでは、最終ラウンドでも現在の手番を表示する。
+            _turnText.SetText(state.IsFinished
+                ? "戦闘終了"
+                : $"ラウンド {state.Round} / {state.ActionSide}の番"
+                   + (state.IsFinalRound ? " / 最終ラウンド" : ""));
+
+            CombatantState own = player == BattleSide.First
+                ? state.FirstCombatant
+                : state.SecondCombatant;
+
+            // 手札が増えた場合も、全カードを表示領域に収める。
+            var grid = _handRoot.GetComponent<GridLayoutGroup>();
+            if (grid != null)
             {
-                return;
+                int rows = Mathf.Max(1, Mathf.CeilToInt(own.Hand.Count / 5f));
+                float areaHeight = ((RectTransform)_handRoot).rect.height;
+                float cellHeight = Mathf.Min(240f, (areaHeight - grid.spacing.y * (rows - 1)) / rows);
+                grid.cellSize = new Vector2(grid.cellSize.x, cellHeight);
             }
 
-            SetText(_firstStatus, FormatCombatant(state.FirstCombatant));
-            SetText(_secondStatus, FormatCombatant(state.SecondCombatant));
+            var controls = new List<Selectable>();
 
-            var turnText = state.IsFinished ? "戦闘終了" : $"ターン {state.TurnNumber}：{state.ActionSide}";
-            SetText(_turnText, turnText);
-
-            // 新しい戦闘の初回表示では、前の戦闘の結果文を消す
-            if (state.TurnNumber == 1 && !state.IsFinished)
+            for (int i = 0; i < own.Hand.Count; i++)
             {
-                SetText(_resultText, string.Empty);
+                if (i == _items.Count)
+                {
+                    BattleCardItemView item = Instantiate(_cardPrefab, _handRoot);
+
+                    item.Initialize(SelectedCard);
+                    _items.Add(item);
+                }
+
+                var card = decks.FindCard(own.Hand[i]);
+                string marker = (selected == i ? "選択 " : string.Empty)
+                              + (keep == i ? "持ち越し " : string.Empty);
+
+                _items[i].Bind(i,
+                               own.Hand[i],
+                               $"{marker}{card.Name}\nコスト {card.Cost}\n{card.Description}");
+
+                _items[i].gameObject.SetActive(true);
+                controls.Add(_items[i].Button);
             }
+
+            for (int i = own.Hand.Count; i < _items.Count; i++)
+            {
+                _items[i].gameObject.SetActive(false);
+            }
+
+            controls.AddRange(new[] { _confirmButton, _cancelButton, _keepButton, _endTurnButton });
+
+            _selectionController.SetSelectables(controls);
+            _selectionText.SetText(keep.HasValue ? "持ち越すカードを1枚指定中" : "持ち越しなし");
+
+            RefreshControls();
         }
 
         /// <summary>
         /// 戦闘操作全体の受付を切り替える
         /// </summary>
-        public void SetInputEnabled(bool enabled)
+        public void SetInputEnabled(bool isEnabled)
         {
-            _isInputEnabled = enabled;
-            RefreshButtons();
+            _isInput = isEnabled;
+            RefreshControls();
         }
 
         /// <summary>
-        /// 指定した技が使えるかどうかを覚えておき、ボタンを更新する
+        /// 各操作の使用条件を受け取る
         /// </summary>
-        /// <param name="command">対象のコマンド</param>
-        /// <param name="enabled">実行条件を満たしているか</param>
-        public void SetCommandEnabled(BattleCommand command, bool enabled)
+        public void SetActionsEnabled(bool isPlay, bool isCancel, bool isKeep)
         {
-            if (enabled)
-            {
-                _availableCommands.Add(command);
-            }
-            else
-            {
-                _availableCommands.Remove(command);
-            }
-
-            RefreshButtons();
+            _isPlay = isPlay;
+            _isCancel = isCancel;
+            _isKeep = isKeep;
+            RefreshControls();
         }
 
         /// <summary>
-        /// Presenterが覚えている選択内容を画面に表示する
+        /// 結果を表示し、2秒待つ
         /// </summary>
-        public void SetSelectedCommand(BattleCommand? command)
-        {
-            _selectedCommand = command;
-
-            var text = command.HasValue ? $"選択：{GetCommandName(command.Value)}" : "コマンドを選択してください";
-            SetText(_selectionText, text);
-
-            RefreshButtons();
-        }
-
         public async UniTask PlayResultAsync(BattleResult result, string message, CancellationToken token)
         {
-            if (!token.IsCancellationRequested && result?.NextState != null)
-            {
-                // 第1回の確認に必要な即時表示は講師基盤として提供する。
-                Render(result.NextState);
-                SetText(_resultText, message ?? string.Empty);
-            }
+            token.ThrowIfCancellationRequested();
+            _resultText.SetText(message);
 
             // TODO LESSON06-04: 演出の待機とキャンセルを追加する。
             // 第6回・2コマ目: 必要なDOTween・UniTaskで演出完了を待ち、終了時はtokenで中断する。
@@ -206,135 +236,121 @@ namespace TF.UI.Battle
         }
 
         /// <summary>
-        /// 入力受付と選択状態をボタンへ反映
+        /// 受付と使用条件をボタンへ反映する
         /// </summary>
-        private void RefreshButtons()
+        private void RefreshControls()
         {
-            SetInteractable(_attackButton, _isInputEnabled && _availableCommands.Contains(BattleCommand.Attack));
-            SetInteractable(_guardButton, _isInputEnabled && _availableCommands.Contains(BattleCommand.Guard));
-            SetInteractable(_chargeButton, _isInputEnabled && _availableCommands.Contains(BattleCommand.Charge));
-            SetInteractable(_specialButton, _isInputEnabled && _availableCommands.Contains(BattleCommand.Special));
-            SetInteractable(_healButton, _isInputEnabled && _availableCommands.Contains(BattleCommand.Heal));
-
-            // 選択したコマンドが使用可能な場合だけ決定できる
-            bool canConfirm = _isInputEnabled && _selectedCommand.HasValue && _availableCommands.Contains(_selectedCommand.Value);
-
-            // 使用不可になったコマンドでも選択は取り消せる
-            bool canCancel = _isInputEnabled && _selectedCommand.HasValue;
-
-            SetInteractable(_confirmButton, canConfirm);
-            SetInteractable(_cancelButton, canCancel);
-        }
-
-        /// <summary>
-        /// 各ボタンの購読を追加または解除
-        /// </summary>
-        private void SetButtonListeners(bool subscribe)
-        {
-            SetListener(_attackButton, HandleAttack, subscribe);
-            SetListener(_guardButton, HandleGuard, subscribe);
-            SetListener(_chargeButton, HandleCharge, subscribe);
-            SetListener(_specialButton, HandleSpecial, subscribe);
-            SetListener(_confirmButton, HandleConfirm, subscribe);
-            SetListener(_cancelButton, HandleCancel, subscribe);
-            SetListener(_healButton, HandleHeal, subscribe);
-        }
-
-        /// <summary>
-        /// 攻撃の選択を通知
-        /// </summary>
-        private void HandleAttack() => NotifySelection(BattleCommand.Attack);
-
-        /// <summary>
-        /// 回復の選択を通知
-        /// </summary>
-        private void HandleHeal() => NotifySelection(BattleCommand.Heal);
-
-        /// <summary>
-        /// 防御の選択を通知
-        /// </summary>
-        private void HandleGuard () => NotifySelection(BattleCommand.Guard);
-
-        /// <summary>
-        /// チャージの選択を通知
-        /// </summary>
-        private void HandleCharge () => NotifySelection(BattleCommand.Charge);
-
-        /// <summary>
-        /// 必殺技の選択を通知
-        /// </summary>
-        private void HandleSpecial () => NotifySelection(BattleCommand.Special);
-
-        /// <summary>
-        /// 操作可能な場合だけコマンド選択を通知
-        /// </summary>
-        private void NotifySelection(BattleCommand command)
-        {
-            if (!isActiveAndEnabled || !_isInputEnabled || !_availableCommands.Contains(command))
+            foreach (BattleCardItemView item in _items)
             {
-                return;
+                // シーン終了時はカードが先に破棄されている場合がある。
+                if (item != null && item.Button != null)
+                {
+                    item.Button.interactable = _isInput;
+                }
             }
 
-            CommandSelected?.Invoke(command);
-        }
-
-        /// <summary>
-        /// 選択済みの場合だけ決定を通知
-        /// </summary>
-        private void HandleConfirm()
-        {
-            if (!isActiveAndEnabled || !_isInputEnabled
-                || !_selectedCommand.HasValue
-                || !_availableCommands.Contains(_selectedCommand.Value))
+            if (_confirmButton != null)
             {
-                return;
+                _confirmButton.interactable = _isInput && _isPlay;
             }
-
-            ConfirmRequested?.Invoke();
-        }
-
-        /// <summary>
-        /// 選択済みの場合だけ取消を通知
-        /// </summary>
-        private void HandleCancel()
-        {
-            if (!isActiveAndEnabled || !_isInputEnabled || !_selectedCommand.HasValue)
+            if (_cancelButton != null)
             {
-                return;
+                _cancelButton.interactable = _isInput && _isCancel;
             }
-
-            CancelRequested?.Invoke();
+            if (_keepButton != null)
+            {
+                _keepButton.interactable = _isInput && _isKeep;
+            }
+            if (_endTurnButton != null)
+            {
+                _endTurnButton.interactable = _isInput;
+            }
         }
 
         /// <summary>
-        /// キー・パッドの取消入力を、取消ボタンと共通の処理へ接続
+        /// カード選択を共通の通知へ渡す
         /// </summary>
-        /// <param name="eventData">ボタンから渡された取消イベント</param>
+        private void SelectedCard(int index, int cardId)
+        {
+            if (_isInput)
+            {
+                CardSelected?.Invoke(index, cardId);
+            }
+        }
+
+        /// <summary>
+        /// カードの使用を指示する
+        /// </summary>
+        private void Confirm()
+        {
+            if (_isInput && _isPlay)
+            {
+                ConfirmRequested?.Invoke();
+            }
+        }
+
+        /// <summary>
+        /// 選択と持ち越しを取り消す
+        /// </summary>
+        private void Cancel()
+        {
+            if (_isInput && _isCancel)
+            {
+                CancelRequested?.Invoke();
+            }
+        }
+
+        /// <summary>
+        /// 持ち越しを切り替える
+        /// </summary>
+        private void Keep()
+        {
+            if (_isInput && _isKeep)
+            {
+                KeepRequested?.Invoke();
+            }
+        }
+
+        /// <summary>
+        /// 自分のターンを終える
+        /// </summary>
+        private void EndTurn()
+        {
+            if (_isInput)
+            {
+                EndTurnRequested?.Invoke();
+            }
+        }
+
+        /// <summary>
+        /// UiButtonから届く取消を受け取る
+        /// </summary>
         public void OnCancel(BaseEventData eventData)
         {
-            if (eventData == null || eventData.used
-                || !isActiveAndEnabled || !_isInputEnabled || !_selectedCommand.HasValue)
+            if (eventData == null || eventData.used || !_isInput || !_isCancel)
             {
                 return;
             }
 
             eventData.Use();
-            HandleCancel();
+            Cancel();
         }
 
         /// <summary>
-        /// キャラクターの状態を表示用文字列へ変換
+        /// 対戦者の状態を表示分にする
         /// </summary>
-        private static string FormatCombatant (CombatantState state)
+        private static string Format(CombatantState fighter)
         {
-            if (state == null)
+            if (fighter == null)
             {
                 return string.Empty;
             }
 
-            return $"HP：{state.Hp} / {state.MaxHp}\n"
-                + $"エネルギー：{state.Energy} / {state.MaxEnergy}\n"
-                + (state.IsGuarding ? "防御中" : string.Empty);
+            return $"HP {fighter.Hp} / {fighter.MaxHp}"
+                + $" / エネルギー {fighter.Energy}\n"
+                + $"シールド {fighter.Shield}"
+                + $" / 山札 {fighter.Deck.Count}"
+                + $" / 手札 {fighter.Hand.Count}";
         }
 
         /// <summary>

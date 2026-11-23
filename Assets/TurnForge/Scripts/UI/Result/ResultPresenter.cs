@@ -132,25 +132,14 @@ namespace TF.UI.Result
                     return false;
             }
 
-            // プレイヤーの陣営を基準に双方の状態を取り出す
-            CombatantState player = _playerSide == BattleSide.First
-                ? state.FirstCombatant
-                : state.SecondCombatant;
-
-            CombatantState opponent = _playerSide == BattleSide.First
-                ? state.SecondCombatant
-                : state.FirstCombatant;
-
-            // 現在のルールでは、どちらかの戦闘不能で決着する
-            if (!player.IsDefeated && !opponent.IsDefeated)
+            if (state.Outcome == BattleOutcome.Playing)
             {
                 return false;
             }
-
-            // 両者が戦闘不能の場合は引き分けとして表示する
-            string resultMessage = player.IsDefeated
-                ? (opponent.IsDefeated ? "引き分け" : "敗北")
-                : "勝利";
+            BattleOutcome playerWin = _playerSide == BattleSide.First
+                ? BattleOutcome.FirstWin : BattleOutcome.SecondWin;
+            string resultMessage = state.Outcome == BattleOutcome.Draw
+                ? "引き分け" : state.Outcome == playerWin ? "勝利" : "敗北";
 
             _view.Render(resultMessage, state.TurnNumber);
             _hasResult = true;

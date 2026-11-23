@@ -2,73 +2,60 @@ using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using TF.Battle.Commands;
+using TF.Battle.Decks;
 using TF.Battle.Models;
 using UnityEngine.Events;
 
 namespace TF.UI.Battle
 {
     /// <summary>
-    /// 戦闘画面の操作通知・表示・演出を定義
-    ///
-    /// 【操作と表示の流れ】
-    /// パッド・キーボード・クリック
-    ///    ↓
-    /// CommandSelected → Presenterが選択を保持
-    ///    ↓
-    /// ConfirmRequested → FlowControllerで実行
-    ///    ↓
-    /// PlayResultAsync → 演出完了を待つ
-    ///    ↓
-    /// Render → 確定状態を表示
-    ///    ↓ 
-    /// TryCompleteEffects → 次の受付または終了
+    /// 手札の操作通知と戦闘表示
     /// </summary>
     public interface IBattleView
     {
         /// <summary>
-        /// コマンドが選択された時に通知
+        /// 選んだ手札の位置とカードID
         /// </summary>
-        event UnityAction<BattleCommand> CommandSelected;
+        event Action<int, int> CardSelected;
 
         /// <summary>
-        /// 選択したコマンドの実行が指示されたときに通知
+        /// 選んだカードを使う
         /// </summary>
-        event UnityAction ConfirmRequested;
+        event Action ConfirmRequested;
         
         /// <summary>
-        /// コマンド選択の取り消しが指示されたときに通知
+        /// 選択と持ち越しを取り消す
         /// </summary>
-        event UnityAction CancelRequested;
+        event Action CancelRequested;
 
         /// <summary>
-        /// HP・エネルギー・行動する番などを指定された状態で表示
+        /// 選んだカードの持ち越しを切り替える
         /// </summary>
-        void Render(BattleState state);
+        event Action KeepRequested;
+
+        /// <summary>
+        /// 自分のターンを終える
+        /// </summary>
+        event Action EndTurnRequested;
+
+        /// <summary>
+        /// 状態と選択内容を表示する
+        /// </summary>
+        void Render(BattleState state, DeckValidator decks, BattleSide player, int? selected, int? keep);
         
         /// <summary>
-        /// 戦闘操作全体の受付を切り替える
+        /// 手札とターン終了の操作を切り替える
         /// </summary>
-        void SetInputEnabled(bool enabled);
+        void SetInputEnabled(bool isEnabled);
 
         /// <summary>
-        /// 選択中のコマンドを表示
-        /// nullの場合は選択を解除
+        /// 決定・取消・持ち越しの操作を切り替える
         /// </summary>
-        void SetSelectedCommand(BattleCommand? command);
+        void SetActionsEnabled(bool isPlay, bool isCancel, bool isKeep);
 
         /// <summary>
-        /// 確定済みの行動結果と表示文を反映し、演出完了まで待機する
+        /// 確定した行動の表示が終わるまで待つ
         /// </summary>
-        /// <param name="result">確定した行動結果</param>
-        /// <param name="message">Presenterが作成した表示文</param>
-        /// <param name="token">演出の中断通知</param>
         UniTask PlayResultAsync(BattleResult result, string message, CancellationToken token);
-
-        /// <summary>
-        /// 指定した技が使えるかどうかを画面に表示する
-        /// </summary>
-        /// <param name="command">対象のコマンド</param>
-        /// <param name="enabled">実行条件を満たしているか</param>
-        void SetCommandEnabled(BattleCommand command, bool enabled);
     }
 }

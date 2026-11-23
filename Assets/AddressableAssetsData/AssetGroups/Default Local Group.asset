@@ -15,6 +15,12 @@ MonoBehaviour:
   m_GroupName: Default Local Group
   m_GUID: f2ed42b425f445640a46ec886f74bcd2
   m_SerializeEntries:
+  - m_GUID: 3526990f541ad4e4a8900b7af9aae87a
+    m_Address: DeckRuleData
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - DeckRuleData
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: a2b3565287f5b9e418f3833340a1335b
     m_Address: BattleCombatantData
     m_ReadOnly: 0

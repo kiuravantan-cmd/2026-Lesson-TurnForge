@@ -60,11 +60,6 @@ namespace TF.Battle
         public bool TryExecute(BattleActionRequest request, out BattleResult result)
         {
             result = null;
-            // TODO LESSON01-04: ルールへ処理を委ね、成功時だけ現在状態を置き換える。
-            // 第1回・2コマ目: Rules.TryExecuteが成功した場合だけNextStateを_currentStateへ採用する。
-            // その後ActionResolvedを通知する。失敗時は状態を置き換えず、通知もしない。
-            // 現在状態を更新した後にActionResolvedで結果を通知する。
-            // 実行できない指示では現在状態を変更しない。
             if (request == null || _rules == null || _currentState == null)
             {
                 return false;
@@ -75,15 +70,50 @@ namespace TF.Battle
                 return false;
             }
 
-            _currentState = result.NextState;
-            ActionResolved?.Invoke(result);
+            ApplyResult(result);
             return true;
 
             // TODO LESSON04-01: R3による状態通知へ移行し、購読の所有者と寿命を決める。
             // 第4回・1〜2コマ目: 現在状態の通知元をR3で用意し、成功時にNextStateを通知する。
             // 変更前の状態を保持する設計は維持し、購読側から状態を直接変更させない。
             // 通知元を戦闘単位で所有し、終了時に解放する。導入前のイベントとの二重通知を避ける。
-            return false;
+        }
+
+        /// <summary>
+        /// カードの効果を計算し、成功時に状態を更新する
+        /// </summary>
+        internal bool TryPlayCard(BattleSide actor, int index, int expectedId, out BattleResult result)
+        {
+            if (!_rules.TryPlayCard(_currentState, actor, index, expectedId, out result))
+            {
+                return false;
+            }
+
+            ApplyResult(result);
+            return true;
+        }
+
+        /// <summary>
+        /// ターン終了後の状態を計算し、成功時に更新する
+        /// </summary>
+        internal bool TryEndCardTurn(BattleSide actor, int? keepIndex)
+        {
+            if (!_rules.TryEndCardTurn(_currentState, actor, keepIndex, out var result))
+            {
+                return false;
+            }
+
+            ApplyResult(result);
+            return true;
+        }
+
+        /// <summary>
+        /// 現在状態を置き換えてから、行動の結果を通知する
+        /// </summary>
+        private void ApplyResult(BattleResult result)
+        {
+            _currentState = result.NextState;
+            ActionResolved?.Invoke(result);
         }
     }
 }

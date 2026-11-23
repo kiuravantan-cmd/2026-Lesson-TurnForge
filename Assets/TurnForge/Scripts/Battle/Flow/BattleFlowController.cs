@@ -1,6 +1,8 @@
+using System;
 using TF.Battle.Commands;
+using TF.Battle.Decks;
 using TF.Battle.Models;
-using UnityEngine.UIElements;
+using TF.Battle.Rules;
 
 namespace TF.Battle.Flow
 {
@@ -43,7 +45,22 @@ namespace TF.Battle.Flow
         /// <summary>
         /// 行動の指示を受け付けられるか
         /// </summary>
-        public bool CanAcceptInput => _actionState == BattleActionState.WaitingForInput;
+        public bool CanAcceptInput => !_isNotifying && _actionState == BattleActionState.WaitingForInput;
+
+        /// <summary>
+        /// 現在の戦闘状態
+        /// </summary>
+        public BattleState State => _model?.CurrentState;
+
+        /// <summary>
+        /// カード戦の状態や入力受付の切り替えを通知する
+        /// </summary>
+        public event Action StateChanged;
+
+        /// <summary>
+        /// カード戦の状態を通知中か
+        /// </summary>
+        private bool _isNotifying;
 
         /// <summary>
         /// 使用するモデルを受け取り、開始前の状態にする
@@ -97,8 +114,7 @@ namespace TF.Battle.Flow
                 return false;
             }
 
-            _pendingResult = result;
-            _actionState = BattleActionState.PlayingEffects;
+            BeginEffects(result);
             return true;
         }
 
@@ -107,7 +123,7 @@ namespace TF.Battle.Flow
         /// </summary>
         public bool TryCompleteEffects(BattleResult result)
         {
-            if (_actionState != BattleActionState.PlayingEffects)
+            if (_isNotifying || _actionState != BattleActionState.PlayingEffects)
             {
                 return false;
             }
@@ -120,10 +136,119 @@ namespace TF.Battle.Flow
 
             _pendingResult = null;
 
-            _actionState = result.NextState.IsFinished 
-                ? BattleActionState.Finished 
+            _actionState = result.NextState.IsFinished
+                ? BattleActionState.Finished
                 : BattleActionState.WaitingForInput;
+            if (result.NextState.IsCardBattle)
+            {
+                NotifyStateChanged();
+            }
+
             return true;
+        }
+
+        /// <summary>
+        /// デッキから新しいカード戦を開始する
+        /// </summary>
+        public static bool TryStartCardBattle(DeckValidator decks, int[] first, int[] second,
+            Random random, out BattleFlowController flow, out string error)
+        {
+            flow = null;
+            var rules = new BattleRules(decks);
+            if (!rules.TryCreateCardState(first, second, random, out var state, out error))
+            {
+                return false;
+            }
+
+            flow = new BattleFlowController(new BattleModel(rules, state));
+            return flow.TryStartBattle();
+        }
+
+        /// <summary>
+        /// 検証済みのカード戦の状態から進行を再開する
+        /// </summary>
+        public static bool TryResumeCardBattle(DeckValidator decks, BattleState state,
+            out BattleFlowController flow)
+        {
+            flow = null;
+            var rules = new BattleRules(decks);
+            if (!rules.IsConfigured || state == null || !state.IsCardBattle)
+            {
+                return false;
+            }
+
+            flow = new BattleFlowController(new BattleModel(rules, state));
+            return flow.TryStartBattle();
+        }
+
+        /// <summary>
+        /// 手札の位置とIDを確認してカードを使い、演出を待つ
+        /// </summary>
+        public bool TryPlayCard(BattleSide actor, int index, int expectedId, out BattleResult result)
+        {
+            result = null;
+            if (!CanAcceptInput)
+            {
+                return false;
+            }
+
+            _actionState = BattleActionState.Resolving;
+            if (!_model.TryPlayCard(actor, index, expectedId, out result))
+            {
+                _actionState = BattleActionState.WaitingForInput;
+                return false;
+            }
+
+            BeginEffects(result);
+            NotifyStateChanged();
+            return true;
+        }
+
+        /// <summary>
+        /// 指定された手札を1枚残し、自分のターンを終える
+        /// </summary>
+        public bool TryEndCardTurn(BattleSide actor, int? keepIndex)
+        {
+            if (!CanAcceptInput)
+            {
+                return false;
+            }
+
+            _actionState = BattleActionState.Resolving;
+            if (!_model.TryEndCardTurn(actor, keepIndex))
+            {
+                _actionState = BattleActionState.WaitingForInput;
+                return false;
+            }
+
+            _actionState = State.IsFinished ? BattleActionState.Finished : BattleActionState.WaitingForInput;
+            NotifyStateChanged();
+            return true;
+        }
+
+        /// <summary>
+        /// 再生する演出の結果を一時保存する
+        /// </summary>
+        private void BeginEffects(BattleResult result)
+        {
+            _pendingResult = result;
+            _actionState = BattleActionState.PlayingEffects;
+        }
+
+        /// <summary>
+        /// 通知している間は次の行動を受け付けない
+        /// </summary>
+        private void NotifyStateChanged()
+        {
+            _isNotifying = true;
+            try
+            {
+                StateChanged?.Invoke();
+            }
+            finally
+            {
+                _isNotifying = false;
+            }
         }
     }
 }

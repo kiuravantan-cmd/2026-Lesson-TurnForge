@@ -1,4 +1,7 @@
-﻿namespace TF.Battle.Models
+﻿using System;
+using System.Collections.Generic;
+
+namespace TF.Battle.Models
 {
     /// <summary>
     /// 対戦者1人分の戦闘状態
@@ -36,6 +39,36 @@
         public bool IsGuarding { get; init; }
 
         /// <summary>
+        /// カードで得たシールド
+        /// </summary>
+        public int Shield { get; private set; }
+
+        /// <summary>
+        /// 次の自分の手番に加わるエネルギー
+        /// </summary>
+        public int NextEnergy { get; private set; }
+
+        /// <summary>
+        /// 対戦開始時のデッキ
+        /// </summary>
+        public IReadOnlyList<int> OpeningDeck { get; private set; } = Array.Empty<int>();
+
+        /// <summary>
+        /// まだ引いていないカード。末尾から引く
+        /// </summary>
+        public IReadOnlyList<int> Deck { get; private set; } = Array.Empty<int>();
+
+        /// <summary>
+        /// 現在の手札
+        /// </summary>
+        public IReadOnlyList<int> Hand { get; private set; } = Array.Empty<int>();
+
+        /// <summary>
+        /// 使用済み、または捨てたカード
+        /// </summary>
+        public IReadOnlyList<int> Discard { get; private set; } = Array.Empty<int>();
+
+        /// <summary>
         /// 体力が0以下になっているか
         /// </summary>
         public bool IsDefeated => Hp <= 0;
@@ -51,6 +84,22 @@
             Energy = energy;
             MaxEnergy = maxEnergy;
             IsGuarding = isGuarding;
+        }
+
+        /// <summary>
+        /// カード戦で使う状態を読み取り専用のスナップショットとして作る
+        /// </summary>
+        internal CombatantState(BattleSide side, int hp, int maxHp, int energy, int maxEnergy,
+            int shield, int nextEnergy, IEnumerable<int> openingDeck, IEnumerable<int> deck,
+            IEnumerable<int> hand, IEnumerable<int> discard)
+            : this(side, hp, maxHp, energy, maxEnergy, shield > 0)
+        {
+            Shield = shield;
+            NextEnergy = nextEnergy;
+            OpeningDeck = new List<int>(openingDeck).AsReadOnly();
+            Deck = new List<int>(deck).AsReadOnly();
+            Hand = new List<int>(hand).AsReadOnly();
+            Discard = new List<int>(discard).AsReadOnly();
         }
     }
 }

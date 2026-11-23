@@ -1,6 +1,17 @@
 ﻿namespace TF.Battle.Models
 {
     /// <summary>
+    /// カード戦の勝敗
+    /// </summary>
+    public enum BattleOutcome
+    {
+        Playing,
+        FirstWin,
+        SecondWin,
+        Draw,
+    }
+
+    /// <summary>
     /// 戦闘全体の状態
     /// </summary>
     public sealed class BattleState
@@ -30,6 +41,26 @@
         /// 戦闘が終了しているか
         /// </summary>
         public bool IsFinished { get; init; }
+
+        /// <summary>
+        /// カード戦のデッキが用意されているか
+        /// </summary>
+        public bool IsCardBattle => FirstCombatant?.OpeningDeck.Count > 0;
+
+        /// <summary>
+        /// 先攻と後攻の手番をひと組としたラウンド番号
+        /// </summary>
+        public int Round => (TurnNumber - 1) / 2 + 1;
+
+        /// <summary>
+        /// 山札が尽きたラウンドか
+        /// </summary>
+        public bool IsFinalRound { get; init; }
+
+        /// <summary>
+        /// カード戦の勝敗
+        /// </summary>
+        public BattleOutcome Outcome { get; init; }
 
         /// <summary>
         /// 双方の状態と戦闘の進行状況を設定

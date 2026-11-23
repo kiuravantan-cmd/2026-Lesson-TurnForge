@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using TF.Infrastructure.Updating;
 using UnityEngine;
@@ -16,6 +17,19 @@ namespace TF.UI.Common
         /// 選択を補う際の優先順で並べたUI
         /// </summary>
         [SerializeField] private Selectable[] _selectable = new Selectable[0];
+
+        /// <summary>
+        /// 生成済みの手札も画面内の選択候補として登録する
+        /// </summary>
+        public void SetSelectables(IReadOnlyList<Selectable> selectables)
+        {
+            _selectable = new Selectable[selectables.Count];
+
+            for (int i = 0; i < selectables.Count; i++)
+            {
+                _selectable[i] = selectables[i];
+            }
+        }
 
         /// <summary>
         /// 現在の選択が使えない場合に、操作可能なUIへ選択を移す

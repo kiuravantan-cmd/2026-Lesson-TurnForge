@@ -1,6 +1,6 @@
 using System;
 using Cysharp.Threading.Tasks;
-using TF.Battle.Commands;
+using TF.Battle.Decks;
 using TF.Battle.Flow;
 using TF.Battle.Models;
 using TF.Infrastructure.Updating;
@@ -9,173 +9,149 @@ using UnityEngine.Events;
 namespace TF.Battle.AI
 {
     /// <summary>
-    /// CPUの番でコマンドを選び、行動実行を指示する
+    /// CPUの手番でカードを使い、使えなければターンを終える
     /// </summary>
     public sealed class BattleCpuController : IUpdateTickable, IDisposable
     {
         /// <summary>
-        /// 現在のHPや行動する番を覚えておくモデル
-        /// </summary>
-        private readonly BattleModel _model;
-
-        /// <summary>
-        /// 行動受付と演出待ちの管理を行うフロー
+        /// 戦闘進行
         /// </summary>
         private readonly BattleFlowController _flow;
 
         /// <summary>
-        /// CPUの行動を決定するためのコマンド選択ロジック
+        /// カードマスターの検索
         /// </summary>
-        private readonly IBattleCommandSelector _selector;
+        private readonly DeckValidator _decks;
 
         /// <summary>
-        /// CPUが操作する側の陣営
+        /// CPUが操作する側
         /// </summary>
-        private readonly BattleSide _cpuSide;
+        private readonly BattleSide _side;
 
         /// <summary>
-        /// 行動の実行と演出完了まで担当する非同期関数
+        /// Presenterのカード使用処理
         /// </summary>
-        private readonly Func<BattleActionRequest, UniTask<bool>> _executeAsync;
+        private readonly Func<BattleSide, int, int, UniTask<bool>> _play;
 
         /// <summary>
-        /// CPUの行動と演出が実行中か
+        /// Presenterのターン終了処理
         /// </summary>
-        private bool _isExecuting;
+        private readonly Func<BattleSide, int?, bool> _end;
 
         /// <summary>
-        /// このControllerが破棄済みかどうか
+        /// カードと演出の実行中か
         /// </summary>
-        private bool _isDisposed;
+        private bool _executing;
 
         /// <summary>
-        /// CPUの番かどうかの確認を有効にするかどうか。戦闘画面への遷移後に有効化する
+        /// 破棄済みか
+        /// </summary>
+        private bool _disposed;
+
+        /// <summary>
+        /// 戦闘画面へ入ってから有効にする
         /// </summary>
         public bool IsEnabled { get; private set; }
 
         /// <summary>
-        /// 行動を選択または実行できず、CPUを停止した時に通知する
+        /// 行動できなかった理由を通知する
         /// </summary>
         public event UnityAction<string> Failed;
 
         /// <summary>
-        /// 状態・進行管理・選択方法・操作側・実行処理を受け取る
+        /// 戦闘と共通の実行先を受け取る
         /// </summary>
-        public BattleCpuController(
-            BattleModel model,
-            BattleFlowController flow,
-            IBattleCommandSelector selector,
-            BattleSide cpuSide,
-            Func<BattleActionRequest, UniTask<bool>> executeAsync)
+        public BattleCpuController(BattleFlowController flow, DeckValidator decks, BattleSide side,
+            Func<BattleSide, int, int, UniTask<bool>> play, Func<BattleSide, int?, bool> end)
         {
-            _model = model;
             _flow = flow;
-            _selector = selector;
-            _cpuSide = cpuSide;
-            _executeAsync = executeAsync;
+            _decks = decks;
+            _side = side;
+            _play = play;
+            _end = end;
         }
 
         /// <summary>
-        /// CPUの番で、演出中でなければ行動を開始する
+        /// 使える手札を順に選び、演出完了を待つ
         /// </summary>
         public void Tick(UpdateContext context)
         {
-            if (_isDisposed || !IsEnabled || _isExecuting)
+            if (_disposed
+                || !IsEnabled
+                || _executing
+                || !_flow.CanAcceptInput
+                || _flow.State.IsFinished
+                || _flow.State.ActionSide != _side)
             {
                 return;
             }
 
-            if (_model == null || _flow == null || _selector == null || _executeAsync == null)
+            var own = _side == BattleSide.First ? _flow.State.FirstCombatant : _flow.State.SecondCombatant;
+            for (int i = 0; i < own.Hand.Count; i++)
             {
-                StopWithFailure("CPUの依存関係が設定されていません。");
+                var card = _decks.FindCard(own.Hand[i]);
+                if (card == null || card.Cost > own.Energy)
+                {
+                    continue;
+                }
+
+                _executing = true;
+                PlayAsync(i, own.Hand[i]).Forget();
                 return;
             }
 
-            if (_cpuSide != BattleSide.First && _cpuSide != BattleSide.Second)
+            // 最終ラウンド以外では、残った手札の先頭を1枚持ち越す。
+            int? keep = !_flow.State.IsFinalRound && own.Hand.Count > 0 ? 0 : (int?)null;
+            if (!_end(_side, keep))
             {
-                StopWithFailure("無効なCPUの陣営が設定されています。");
-                return;
+                Stop("CPUがターンを終了できませんでした。");
             }
-
-            // このフレームで確認する戦闘状態
-            BattleState state = _model.CurrentState;
-
-            if (state == null)
-            {
-                StopWithFailure("戦闘状態が取得できません。");
-                return;
-            }
-
-            if (state.IsFinished || !_flow.CanAcceptInput || state.ActionSide != _cpuSide)
-            {
-                return;
-            }
-
-            // 選択方法を差し替えても、実行までの流れは共通にする
-            if (!_selector.TrySelectCommand(state, _cpuSide, out BattleCommand command))
-            {
-                StopWithFailure("行動を選択できませんでした。");
-                return;
-            }
-
-            // 選択した時点のターン番号を指示へ含める
-            var request = new BattleActionRequest(_cpuSide, state.TurnNumber, command);
-
-            // 非同期処理を開始する前に、二重実行を防止
-            _isExecuting = true;
-            ExecuteAsync(request).Forget();
         }
 
         /// <summary>
-        /// CPUの行動と演出の完了を待つ
+        /// 演出中は次のカードを使わない
         /// </summary>
-        private async UniTaskVoid ExecuteAsync(BattleActionRequest request)
+        private async UniTaskVoid PlayAsync(int index, int id)
         {
-            // 実行処理が返す成功・失敗
-            bool succeeded = await _executeAsync(request);
-
-            _isExecuting = false;
-
-            if (_isDisposed || !IsEnabled)
+            bool succeeded;
+            try
             {
-                return;
+                succeeded = await _play(_side, index, id);
+            }
+            finally
+            {
+                _executing = false;
             }
 
-            if (!succeeded)
+            if (!_disposed && IsEnabled && !succeeded)
             {
-                StopWithFailure($"CPUの行動を完了できませんでした：{request.Command}");
+                Stop("CPUのカード使用に失敗しました。");
             }
         }
 
         /// <summary>
-        /// 実行できない指示を毎フレーム繰り返さないように停止する
+        /// 失敗後の毎フレーム再試行を止める
         /// </summary>
-        private void StopWithFailure(string message)
+        private void Stop(string message)
         {
             IsEnabled = false;
-            _isExecuting = false;
             Failed?.Invoke(message);
         }
 
         /// <summary>
-        /// CPUの番かどうかの確認を有効化または無効化する
+        /// 更新による行動開始を切り替える
         /// </summary>
-        public void SetEnabled(bool isEnabled)
+        public void SetEnabled(bool enabled)
         {
-            IsEnabled = isEnabled;
+            IsEnabled = enabled;
         }
 
         /// <summary>
-        /// 新しい行動の指示を停止し、通知先への参照を解除する
+        /// 新しい行動を止め、通知先を解除する
         /// </summary>
         public void Dispose()
         {
-            if (_isDisposed)
-            {
-                return;
-            }
-
-            _isDisposed = true;
+            _disposed = true;
             IsEnabled = false;
             Failed = null;
         }

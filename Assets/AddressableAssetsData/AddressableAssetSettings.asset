@@ -105,6 +105,7 @@ MonoBehaviour:
     - BattleCommandData
     - DeckPresetData
     - CardMaster
+    - DeckRuleData
   m_SchemaTemplates: []
   m_GroupTemplateObjects:
   - {fileID: 11400000, guid: 1620a0e4fd504b945a3f592af4a0f0fc, type: 2}

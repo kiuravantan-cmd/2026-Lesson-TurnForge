@@ -1,306 +1,373 @@
-using Cysharp.Threading.Tasks;
 using System;
-using System.Collections.Generic;
-using System.Text;
 using System.Threading;
-using TF.Battle;
-using TF.Battle.Commands;
+using Cysharp.Threading.Tasks;
+using TF.Battle.Decks;
 using TF.Battle.Flow;
 using TF.Battle.Models;
-using TF.GameFlow;
 using UnityEngine.Events;
 
 namespace TF.UI.Battle
 {
     /// <summary>
-    /// 戦闘操作・状態表示・結果演出を接続
+    /// カード操作・表示・演出とターン進行を接続する
     /// </summary>
     public sealed class BattlePresenter : IDisposable
     {
         /// <summary>
-        /// 戦闘画面の操作と表示
+        /// 戦闘画面
         /// </summary>
         private readonly IBattleView _view;
 
         /// <summary>
-        /// 現在の戦闘状態
-        /// </summary>
-        private readonly BattleModel _model;
-
-        /// <summary>
-        /// 行動受付と演出待ちの管理
+        /// 行動受付と戦闘状態
         /// </summary>
         private readonly BattleFlowController _flow;
 
         /// <summary>
-        /// この画面から操作するプレイヤー
+        /// カードマスターの検索
         /// </summary>
-        private readonly BattleSide _inputSide;
+        private readonly DeckValidator _decks;
 
         /// <summary>
-        /// Presenterの破棄時に演出を中断する通知元
+        /// プレイヤーが操作する側
         /// </summary>
-        private readonly CancellationTokenSource _lifeTimeCts = new CancellationTokenSource();
+        private readonly BattleSide _player;
 
         /// <summary>
-        /// 選択中のコマンド。未選択の場合はnull
+        /// 終了時に演出を中断する
         /// </summary>
-        private BattleCommand? _selectedCommand;
+        private readonly CancellationTokenSource _lifetime = new CancellationTokenSource();
 
         /// <summary>
-        /// 操作イベントを購読しているか
+        /// 選択した手札の位置
         /// </summary>
-        private bool _isInitialized = false;
+        private int? _selected;
 
         /// <summary>
-        /// 行動と演出を処理しているか
+        /// 持ち越す手札の位置
         /// </summary>
-        private bool _isExecuting = false;
+        private int? _keep;
 
         /// <summary>
-        /// このPresenterが破棄されたか
+        /// 選択したカードのID、
         /// </summary>
-        private bool _isDisposed = false;
+        private int _selectedId;
 
         /// <summary>
-        /// 最後の演出まで完了した戦闘状態を通知
+        /// 入力を購読済みか
+        /// </summary>
+        private bool _initialized;
+
+        /// <summary>
+        /// 行動と演出の実行中か
+        /// </summary>
+        private bool _executing;
+
+        /// <summary>
+        /// 破棄済みか
+        /// </summary>
+        private bool _disposed;
+
+        /// <summary>
+        /// 演出まで終了した勝敗を通知する
         /// </summary>
         public event UnityAction<BattleState> BattleFinished;
 
+        /// <summary>
+        /// プレイヤーの入力待ちを通知する
+        /// </summary>
         public event UnityAction<BattleState> PlayerTurnReady;
 
         /// <summary>
-        /// プレイヤーからの操作を受け付けられるか
+        /// プレイヤーの操作を受け付けられるか
         /// </summary>
-        private bool CanAcceptPlayerInput => 
-            _isInitialized && !_isDisposed && !_isExecuting
-            && _view != null && _flow != null && _flow.CanAcceptInput
-            && _model?.CurrentState != null
-            && !_model.CurrentState.IsFinished
-            && _model.CurrentState.ActionSide == _inputSide;
+        private bool CanInput =>
+            _initialized
+            && !_disposed
+            && !_executing
+            && _flow.CanAcceptInput
+            && _flow.State.ActionSide == _player;
 
         /// <summary>
-        /// 表示・状態・進行管理・プレイヤーの操作側を受け取る
+        /// プレイヤー自身の戦闘状態
         /// </summary>
-        public BattlePresenter (IBattleView view, BattleModel model, BattleFlowController flow, BattleSide inputSide)
+        private CombatantState Own => _player == BattleSide.First
+            ? _flow.State.FirstCombatant
+            : _flow.State.SecondCombatant;
+
+        /// <summary>
+        /// 画面と開始済みのカード戦を受け取る
+        /// </summary>
+        public BattlePresenter(IBattleView view, BattleFlowController flow, DeckValidator decks, BattleSide player)
         {
             _view = view;
-            _model = model;
             _flow = flow;
-            _inputSide = inputSide;
+            _decks = decks;
+            _player = player;
         }
 
         /// <summary>
-        /// 開始済みの戦闘へ接続し、初期状態を表示
+        /// 入力を購読し、最初の手札を表示する
         /// </summary>
         public bool TryInitialize()
         {
-            if (_isDisposed || _view == null || _model?.CurrentState == null || _flow == null || !_flow.CanAcceptInput)
+            if (_disposed
+                || _view == null
+                || _flow?.State == null
+                || _decks == null
+                || !_flow.CanAcceptInput
+                || !_flow.State.IsCardBattle
+                || (_player != BattleSide.First && _player != BattleSide.Second))
             {
                 return false;
             }
 
-            if (_inputSide != BattleSide.First && _inputSide != BattleSide.Second)
-            {
-                return false;
-            }
-
-            if (_isInitialized)
+            if (_initialized)
             {
                 return true;
             }
 
-            _view.CommandSelected += HandleCommandSelected;
-            _view.ConfirmRequested += HandleConfirmRequested;
-            _view.CancelRequested += HandleCancelRequested;
-            _isInitialized = true;
+            _view.CardSelected += Select;
+            _view.ConfirmRequested += Confirm;
+            _view.CancelRequested += Cancel;
+            _view.KeepRequested += Keep;
+            _view.EndTurnRequested += EndTurn;
 
-            _view.Render(_model.CurrentState);
-            _view.SetSelectedCommand(_selectedCommand);
-            RefreshInput();
+            _initialized = true;
+            Refresh();
             return true;
         }
 
         /// <summary>
-        /// プレイヤーの番で選択されたコマンドを保持する
+        /// 現在の手札とIDが一致したときだけ選択する
         /// </summary>
-        private void HandleCommandSelected(BattleCommand command)
+        private void Select(int index, int id)
         {
-            if (!CanAcceptPlayerInput || !_model.CanExecute(_inputSide, command))
+            if (!CanInput)
             {
                 return;
             }
 
-            _selectedCommand = command;
-            _view.SetSelectedCommand(command);
-            RefreshInput();
+            var hand = Own.Hand;
+            if (index < 0
+                || index >= hand.Count
+                || hand[index] != id
+                || _selected == index)
+            {
+                return;
+            }
+
+            _selected = index;
+            _selectedId = id;
+            Refresh();
         }
 
         /// <summary>
-        /// 選択中のコマンドを、現在のターンの指示として送る
+        /// 画面から選択済みカードを使う
         /// </summary>
-        private void HandleConfirmRequested()
+        private void Confirm()
         {
-            if (!CanAcceptPlayerInput || !_selectedCommand.HasValue)
+            if (CanInput && _selected.HasValue)
             {
-                return;
+                TryPlayCardAsync(_player, _selected.Value, _selectedId).Forget();
             }
-
-            BattleCommand command = _selectedCommand.Value;
-            if (!_model.CanExecute(_inputSide, command))
-            {
-                RefreshInput();
-                return;
-            }
-
-            BattleActionRequest request =
-                new BattleActionRequest(_inputSide, _model.CurrentState.TurnNumber, command);
-            TryExecuteAsync(request).Forget();
         }
 
         /// <summary>
-        /// コマンド選択を取り消す
+        /// 選択と持ち越し指定を消す
         /// </summary>
-        private void HandleCancelRequested()
+        private void Cancel()
         {
-            if (!CanAcceptPlayerInput)
+            if (!CanInput)
             {
                 return;
             }
 
-            _selectedCommand = null;
-            _view.SetSelectedCommand(null);
-            RefreshInput();
+            _selected = null;
+            _keep = null;
+            Refresh();
         }
 
         /// <summary>
-        /// 行動を実行し、演出と表示更新まで完了する。
+        /// 選んだ1枚を持ち越し対象にする
         /// </summary>
-        public async UniTask<bool> TryExecuteAsync(BattleActionRequest request)
+        private void Keep()
         {
-            if (_isDisposed || !_isInitialized || _isExecuting || !_flow.CanAcceptInput)
+            if (!CanInput || !_selected.HasValue || _flow.State.IsFinalRound)
+            {
+                return;
+            }
+
+            _keep = _keep == _selected ? null : _selected;
+            Refresh();
+        }
+
+        /// <summary>
+        /// 画面からターン終了を指示する
+        /// </summary>
+        private void EndTurn()
+        {
+            if (CanInput)
+            {
+                TryEndTurn(_player, _keep);
+            }
+        }
+
+        /// <summary>
+        /// 画面とCPUが共通の経路でカードを使う
+        /// </summary>
+        public async UniTask<bool> TryPlayCardAsync(BattleSide actor, int index, int cardId)
+        {
+            if (_disposed || !_initialized || _executing || !_flow.CanAcceptInput)
             {
                 return false;
             }
 
-            _isExecuting = true;
+            _executing = true;
             _view.SetInputEnabled(false);
-
-            // 実行できない指示では演出を開始しない
-            if (!_flow.TryExecute(request, out BattleResult result))
+            BattleResult result = null;
+            try
             {
-                _isExecuting = false;
-                RefreshInput();
-                return false;
+                if (!_flow.TryPlayCard(actor, index, cardId, out result))
+                {
+                    return false;
+                }
+
+                if (actor == _player)
+                {
+                    // 使ったカードより後ろの手札位置を詰める。
+                    if (_keep == index)
+                    {
+                        _keep = null;
+                    }
+                    else if (_keep > index)
+                    {
+                        _keep--;
+                    }
+
+                    _selected = null;
+                }
+
+                Refresh();
+
+                string message =
+                    $"{result.Card.Name}"
+                    + $" / ダメージ {result.Damage}"
+                    + $" / 軽減 {result.Blocked}";
+
+                bool canceled = await _view.PlayResultAsync(
+                    result,
+                    message,
+                    _lifetime.Token).SuppressCancellationThrow();
+                if (canceled || _disposed)
+                {
+                    return false;
+                }
+            }
+            finally
+            {
+                _executing = false;
+                if (_disposed)
+                {
+                    _lifetime.Dispose();
+                }
+                else
+                {
+                    if (result != null)
+                    {
+                        _flow.TryCompleteEffects(result);
+                    }
+
+                    Refresh();
+                }
             }
 
-            _selectedCommand = null;
-            _view.SetSelectedCommand(null);
-
-            // プレイヤーの陣営を基準に、確定した結果の表示文を作成する
-            string message = BattleResultFormatter.Format(result, _inputSide);
-
-            // 表示と演出が完了するまで、次の行動を受け付けない
-            bool canceled = await _view.PlayResultAsync(result, message, _lifeTimeCts.Token).SuppressCancellationThrow();
-
-            _isExecuting = false;
-
-            if (_isDisposed)
-            {
-                // 実行中の演出が終了してから通知元を解放
-                _lifeTimeCts?.Dispose();
-                return false;
-            }
-
-            // 演出が中断されても、確定済みの状態は維持
-            _view.Render(_model.CurrentState);
-
-            if (!_flow.TryCompleteEffects(result))
-            {
-                RefreshInput();
-                return false;
-            }
-
-            RefreshInput();
-
-            if (_flow.ActionState == BattleActionState.Finished)
-            {
-                BattleFinished?.Invoke(_model.CurrentState);
-            }
-            else if (CanAcceptPlayerInput)
-            {
-                UnityEngine.Debug.Log(
-                    $"[Save_1] 番={_model.CurrentState.ActionSide}" +
-                    $"ターン={_model.CurrentState.TurnNumber}" +
-                    $"自分HP={_model.CurrentState.FirstCombatant.Hp}" +
-                    $"相手HP={_model.CurrentState.SecondCombatant.Hp}");
-
-                PlayerTurnReady?.Invoke(_model.CurrentState);
-            }
-
-            // falseでも、成立済みの行動は巻き戻さない
-            return !canceled;
+            NotifyReady();
+            return true;
         }
 
         /// <summary>
-        /// 現在の実行条件と行動する番に合わせて、選択内容と操作できるかどうかを更新する
+        /// 持ち越す位置を指定してターンを終了する
         /// </summary>
-        private void RefreshInput()
+        public bool TryEndTurn(BattleSide actor, int? keepIndex)
         {
-            if (_isDisposed || !_isInitialized)
+            if (_disposed || !_initialized || _executing || !_flow.TryEndCardTurn(actor, keepIndex))
+            {
+                return false;
+            }
+
+            _selected = null;
+            _keep = null;
+            Refresh();
+            NotifyReady();
+            return true;
+        }
+
+        /// <summary>
+        /// 手札と使用条件を表示する
+        /// </summary>
+        private void Refresh()
+        {
+            if (_disposed)
             {
                 return;
             }
 
-            foreach (BattleCommand command in Enum.GetValues(typeof(BattleCommand)))
+            // 最終ラウンドでは、指定済みの持ち越しも解除する
+            if (_flow.State.IsFinalRound)
             {
-                bool canUse = CanAcceptPlayerInput && _model.CanExecute(_inputSide, command);
-                _view.SetCommandEnabled(command, canUse);
+                _keep = null;
             }
 
-            if (_selectedCommand.HasValue
-                && (!CanAcceptPlayerInput || !_model.CanExecute(_inputSide, _selectedCommand.Value))) {
-                _selectedCommand = null;
-            }
-
-            _view.SetSelectedCommand(_selectedCommand);
-            _view.SetInputEnabled(CanAcceptPlayerInput);
-
-            // TODO LESSON04-02: R3で操作できるかどうかの変化を購読し、再表示時の重複購読を防ぐ。
-            // 第4回・2〜3コマ目: HP・エネルギー・操作可否の変化を購読し、Viewの表示へ反映する。
-            // 購読は初期化時に1回だけ開始する。RefreshInputが呼ばれるたびに追加しない。
-            // 第4回・4コマ目: HPが少ない場合の警告表示を購読から追加する。
+            _view.Render(_flow.State, _decks, _player, _selected, _keep);
+            var card = _selected.HasValue ? _decks.FindCard(_selectedId) : null;
+            _view.SetActionsEnabled(card != null && Own.Energy >= card.Cost,
+                _selected.HasValue || _keep.HasValue, _selected.HasValue && !_flow.State.IsFinalRound);
+            _view.SetInputEnabled(CanInput);
         }
 
         /// <summary>
-        /// 操作の購読を解除し、実行中の演出に中断を指示
+        /// 勝敗またはプレイヤーの入力待ちを通知する
+        /// </summary>
+        private void NotifyReady()
+        {
+            if (_flow.State.IsFinished)
+            {
+                BattleFinished?.Invoke(_flow.State);
+            }
+            else if (CanInput)
+            {
+                PlayerTurnReady?.Invoke(_flow.State);
+            }
+        }
+
+        /// <summary>
+        /// 入力購読を解除し、再生中の演出を中断する
         /// </summary>
         public void Dispose()
         {
-            // TODO LESSON04-03: 追加したR3の購読も、この所有者の終了時に解放する。
-            // 第4回・3コマ目: 購読をまとめて保持し、Dispose時に解除する。再戦で前の購読を残さない。
-            if (_isDisposed)
+            if (_disposed)
             {
                 return;
             }
 
-            _isDisposed = true;
-
-            if (_isInitialized)
+            _disposed = true;
+            if (_initialized)
             {
-                _view.CommandSelected -= HandleCommandSelected;
-                _view.ConfirmRequested -= HandleConfirmRequested;
-                _view.CancelRequested -= HandleCancelRequested;
-                _isInitialized = false;
+                _view.CardSelected -= Select;
+                _view.ConfirmRequested -= Confirm;
+                _view.CancelRequested -= Cancel;
+                _view.KeepRequested -= Keep;
+                _view.EndTurnRequested -= EndTurn;
             }
 
-            _lifeTimeCts?.Cancel();
-
-            if (!_isExecuting)
+            _lifetime.Cancel();
+            if (!_executing)
             {
-                _lifeTimeCts?.Dispose();
+                _lifetime.Dispose();
             }
 
+            _view.SetInputEnabled(false);
             BattleFinished = null;
             PlayerTurnReady = null;
         }
