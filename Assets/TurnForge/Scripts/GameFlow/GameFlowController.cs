@@ -13,6 +13,11 @@ namespace TF.GameFlow
         private bool _isNotifying = false;
 
         /// <summary>
+        /// 戦闘準備を中断したときの戻り先
+        /// </summary>
+        private GameState _battleLoadingOrigin = GameState.Title;
+
+        /// <summary>
         /// 現在の進行段階
         /// </summary>
         public GameState CurrentState { get; private set; } = GameState.Inactive;
@@ -47,19 +52,111 @@ namespace TF.GameFlow
         }
 
         /// <summary>
-        /// タイトルまたは結果画面から、戦闘準備を開始
+        /// タイトルからCPU対戦メニューを開く
         /// </summary>
-        public bool TryBeginBattleLoading()
+        /// <returns></returns>
+        public bool TryOpenCpuMenu()
         {
-            return CurrentState switch
-            {
-                GameState.Title or GameState.Result => TryTransition(CurrentState, GameState.BattleLoading),
-                _ => false
-            };
+            return TryTransition(GameState.Title, GameState.CpuMenu);
         }
 
         /// <summary>
-        /// 必要な準備が全て完了した後、戦闘へ進む
+        /// CPUメニューから新しい連戦のプリセット選択へ進む
+        /// </summary>
+        public bool TryOpenCpuDeckSelect()
+        {
+            return TryTransition(GameState.CpuMenu, GameState.CpuDeckSelect);
+        }
+
+        /// <summary>
+        /// タイトルからオンライン対戦メニューを開く
+        /// </summary>
+        public bool TryOpenOnlineMenu()
+        {
+            return TryTransition(GameState.Title, GameState.OnlineMenu);
+        }
+
+        /// <summary>
+        /// タイトルからデッキ編成を開く
+        /// </summary>
+        public bool TryOpenDeckEdit()
+        {
+            return TryTransition(GameState.Title, GameState.DeckEdit);
+        }
+
+        /// <summary>
+        /// ルーム作成の設定を開く
+        /// </summary>
+        public bool TryOpenRoomCreation()
+        {
+            return TryTransition(GameState.OnlineMenu, GameState.CreateRoom);
+        }
+
+        /// <summary>
+        /// 参加コードの入力を開く
+        /// </summary>
+        public bool TryOpenRoomJoin()
+        {
+            return TryTransition(GameState.OnlineMenu, GameState.JoinRoom);
+        }
+
+        /// <summary>
+        /// ルームへの接続成功後に待機画面へ進む
+        /// </summary>
+        public bool TryEnterLobby()
+        {
+            switch (CurrentState)
+            {
+                case GameState.CreateRoom:
+                case GameState.JoinRoom:
+                    return TryTransition(CurrentState, GameState.RoomLobby);
+
+                default:
+                    break;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 開始できる画面から戦闘の準備へ進む
+        /// </summary>
+        public bool TryBeginBattleLoading()
+        {
+            if (_isNotifying)
+            {
+                return false;
+            }
+
+            switch (CurrentState)
+            {
+                // 既存の開始・再戦を、メニュー接続の変更まで維持する。
+                case GameState.Title:
+                case GameState.Result:
+
+                // 保存した戦闘の再開。
+                case GameState.CpuMenu:
+
+                // 新しい連戦の開始。
+                case GameState.CpuDeckSelect:
+
+                // 報酬確定後の次の戦闘。
+                case GameState.CampaignReward:
+
+                // オンライン対戦の開始。
+                case GameState.RoomLobby:
+                    _battleLoadingOrigin = CurrentState;
+                    return TryTransition(CurrentState, GameState.BattleLoading);
+
+                default:
+                    break;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 準備完了後に戦闘画面へ進む
         /// </summary>
         public bool TryCompleteBattleLoading()
         {
@@ -67,15 +164,15 @@ namespace TF.GameFlow
         }
 
         /// <summary>
-        /// 準備の中断または失敗後、タイトルへ戻る
+        /// 準備を中断した場合は、開始前の画面へ戻る
         /// </summary>
         public bool TryCancelBattleLoading()
         {
-            return TryTransition(GameState.BattleLoading, GameState.Title);
+            return TryTransition(GameState.BattleLoading, _battleLoadingOrigin);
         }
 
         /// <summary>
-        /// 戦闘と最後の演出が完了した後、結果画面へ進む
+        /// 戦闘と最後の演出が終わった後、結果を表示する
         /// </summary>
         public bool TryShowResult()
         {
@@ -83,15 +180,95 @@ namespace TF.GameFlow
         }
 
         /// <summary>
-        /// 結果画面からタイトルへ戻る
+        /// 結果から連戦の報酬選択へ進む
         /// </summary>
-        public bool TryReturnToTitle()
+        public bool SetupCampaignReward()
         {
-            return TryTransition(GameState.Result, GameState.Title);
+            return TryTransition(GameState.Result, GameState.CampaignReward);
         }
 
         /// <summary>
-        /// 現在の状態を確認して遷移し、変更を通知
+        /// 結果から連戦クリアへ進む
+        /// </summary>
+        public bool TryShowCampaignClear()
+        {
+            return TryTransition(GameState.Result, GameState.CampaignClear);
+        }
+
+        /// <summary>
+        /// 保存した連戦を復元した後、CPUメニューから報酬画面へ進む
+        /// </summary>
+        public bool TryResumeCampaignReward()
+        {
+            return TryTransition(GameState.CpuMenu, GameState.CampaignReward);
+        }
+
+        /// <summary>
+        /// 結果または連戦クリアからタイトルへ戻る
+        /// </summary>
+        public bool TryReturnToTitle()
+        {
+            switch (CurrentState)
+            {
+                case GameState.Result:
+                case GameState.CampaignClear:
+                    return TryTransition(CurrentState, GameState.Title);
+
+                default:
+                    break;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 途中保存が成功した後にタイトルへ戻る
+        /// </summary>
+        public bool TryReturnAfterSave()
+        {
+            switch (CurrentState)
+            {
+                case GameState.Battle:
+                case GameState.CampaignReward:
+                    return TryTransition(CurrentState, GameState.Title);
+
+                default:
+                    break;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 各メニューから一つ前の画面へ戻る
+        /// </summary>
+        public bool TryBackFromMenu()
+        {
+            switch (CurrentState)
+            {
+                case GameState.CpuDeckSelect:
+                    return TryTransition(CurrentState, GameState.CpuMenu);
+
+                case GameState.CreateRoom:
+                case GameState.JoinRoom:
+                case GameState.RoomLobby:
+                    return TryTransition(CurrentState, GameState.OnlineMenu);
+
+                case GameState.CpuMenu:
+                case GameState.OnlineMenu:
+                case GameState.DeckEdit:
+                case GameState.CampaignClear:
+                    return TryTransition(CurrentState, GameState.Title);
+
+                default:
+                    break;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 現在の状態を照合して変更し、通知する
         /// </summary>
         private bool TryTransition(GameState expectedState, GameState nextState)
         {
@@ -101,11 +278,17 @@ namespace TF.GameFlow
             }
             
             CurrentState = nextState;
-            
-            // 通知中に別の遷移が入り、通知順が崩れることを防ぐ
             _isNotifying = true;
-            StateChanged?.Invoke(CurrentState);
-            _isNotifying = false;
+
+            try
+            {
+                StateChanged?.Invoke(CurrentState);
+            }
+            finally
+            {
+                // 通知先で問題が起きた場合も、通知中のフラグを戻す。
+                _isNotifying = false;
+            }
 
             return true;
         }
