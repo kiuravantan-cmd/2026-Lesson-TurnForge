@@ -14,6 +14,51 @@ namespace TF.UI.GameFlow
         /// タイトル画面のルート
         /// </summary>
         [SerializeField] private GameObject _titleScreen;
+
+        /// <summary>
+        /// CPU連戦の新規開始・再開画面のルート
+        /// </summary>
+        [SerializeField] private GameObject _cpuMenuScreen;
+
+        /// <summary>
+        /// 連戦用プリセットの選択画面のルート
+        /// </summary>
+        [SerializeField] private GameObject _cpuDeckSelectScreen;
+
+        /// <summary>
+        /// オンライン対戦メニュー画面のルート
+        /// </summary>
+        [SerializeField] private GameObject _onlineMenuScreen;
+
+        /// <summary>
+        /// ルーム作成画面のルート
+        /// </summary>
+        [SerializeField] private GameObject _createRoomScreen;
+
+        /// <summary>
+        /// ルーム入室画面のルート
+        /// </summary>
+        [SerializeField] private GameObject _joinRoomScreen;
+
+        /// <summary>
+        /// 対戦相手との待機画面のルート
+        /// </summary>
+        [SerializeField] private GameObject _roomLobbyScreen;
+
+        /// <summary>
+        /// デッキ編成画面のルート
+        /// </summary>
+        [SerializeField] private GameObject _deckEditScreen;
+
+        /// <summary>
+        /// 連戦の報酬選択画面のルート
+        /// </summary>
+        [SerializeField] private GameObject _campaignRewardScreen;
+
+        /// <summary>
+        /// 連戦クリア画面のルート
+        /// </summary>
+        [SerializeField] private GameObject _campaignClearScreen;
         
         /// <summary>
         /// 戦闘画面のルート
@@ -72,6 +117,78 @@ namespace TF.UI.GameFlow
         }
 
         /// <summary>
+        /// CPU連戦の新規開始・再開画面を表示
+        /// </summary>
+        public void ShowCpuMenu()
+        {
+            ShowOnly(_cpuMenuScreen);
+        }
+
+        /// <summary>
+        /// 連戦用プリセットの選択画面を表示
+        /// </summary>
+        public void ShowCpuDeckSelect()
+        {
+            ShowOnly(_cpuDeckSelectScreen);
+        }
+
+        /// <summary>
+        /// オンライン対戦メニュー画面を表示
+        /// </summary>
+        public void ShowOnlineMenu()
+        {
+            ShowOnly(_onlineMenuScreen);
+        }
+
+        /// <summary>
+        /// ルーム作成画面を表示
+        /// </summary>
+        public void ShowCreateRoom()
+        {
+            ShowOnly(_createRoomScreen);
+        }
+
+        /// <summary>
+        /// ルーム入室画面を表示
+        /// </summary>
+        public void ShowJoinRoom()
+        {
+            ShowOnly(_joinRoomScreen);
+        }
+
+        /// <summary>
+        /// 対戦相手との待機画面を表示
+        /// </summary>
+        public void ShowRoomLobby()
+        {
+            ShowOnly(_roomLobbyScreen);
+        }
+
+        /// <summary>
+        /// デッキ編成画面を表示
+        /// </summary>
+        public void ShowDeckEdit()
+        {
+            ShowOnly(_deckEditScreen);
+        }
+
+        /// <summary>
+        /// 連戦の報酬選択画面を表示
+        /// </summary>
+        public void ShowCampaignReward()
+        {
+            ShowOnly(_campaignRewardScreen);
+        }
+
+        /// <summary>
+        /// 連戦クリア画面を表示
+        /// </summary>
+        public void ShowCampaignClear()
+        {
+            ShowOnly(_campaignClearScreen);
+        }
+
+        /// <summary>
         /// 戦闘画面表示
         /// </summary>
         public void ShowBattle()
@@ -110,6 +227,15 @@ namespace TF.UI.GameFlow
             // 先に対象外の画面を閉じる
             HideIfDifferent(_loadingScreen, target);
             HideIfDifferent(_titleScreen, target);
+            HideIfDifferent(_cpuMenuScreen, target);
+            HideIfDifferent(_cpuDeckSelectScreen, target);
+            HideIfDifferent(_onlineMenuScreen, target);
+            HideIfDifferent(_createRoomScreen, target);
+            HideIfDifferent(_joinRoomScreen, target);
+            HideIfDifferent(_roomLobbyScreen, target);
+            HideIfDifferent(_deckEditScreen, target);
+            HideIfDifferent(_campaignRewardScreen, target);
+            HideIfDifferent(_campaignClearScreen, target);
             HideIfDifferent(_battleScreen, target);
             HideIfDifferent(_resultScreen, target);
             HideIfDifferent(_errorScreen, target);

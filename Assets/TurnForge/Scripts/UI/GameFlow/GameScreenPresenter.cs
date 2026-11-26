@@ -1,6 +1,5 @@
 using System;
 using TF.GameFlow;
-using UnityEditor;
 
 namespace TF.UI.GameFlow
 {
@@ -83,6 +82,42 @@ namespace TF.UI.GameFlow
                 
                 case GameState.Title:
                     _view.ShowTitle();
+                    break;
+
+                case GameState.CpuMenu:
+                    _view.ShowCpuMenu();
+                    break;
+
+                case GameState.CpuDeckSelect:
+                    _view.ShowCpuDeckSelect();
+                    break;
+
+                case GameState.OnlineMenu:
+                    _view.ShowOnlineMenu();
+                    break;
+
+                case GameState.CreateRoom:
+                    _view.ShowCreateRoom();
+                    break;
+
+                case GameState.JoinRoom:
+                    _view.ShowJoinRoom();
+                    break;
+
+                case GameState.RoomLobby:
+                    _view.ShowRoomLobby();
+                    break;
+
+                case GameState.DeckEdit:
+                    _view.ShowDeckEdit();
+                    break;
+
+                case GameState.CampaignReward:
+                    _view.ShowCampaignReward();
+                    break;
+
+                case GameState.CampaignClear:
+                    _view.ShowCampaignClear();
                     break;
                 
                 case GameState.BattleLoading:

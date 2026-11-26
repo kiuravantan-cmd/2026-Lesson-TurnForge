@@ -20,6 +20,51 @@
         /// タイトル画面表示
         /// </summary>
         void ShowTitle();
+
+        /// <summary>
+        /// CPU連戦の新規開始・再開画面を表示
+        /// </summary>
+        void ShowCpuMenu();
+
+        /// <summary>
+        /// 連戦用プリセットの選択画面を表示
+        /// </summary>
+        void ShowCpuDeckSelect();
+
+        /// <summary>
+        /// オンライン対戦メニュー画面を表示
+        /// </summary>
+        void ShowOnlineMenu();
+
+        /// <summary>
+        /// ルーム作成画面を表示
+        /// </summary>
+        void ShowCreateRoom();
+
+        /// <summary>
+        /// ルーム入室画面を表示
+        /// </summary>
+        void ShowJoinRoom();
+
+        /// <summary>
+        /// 対戦相手との待機画面を表示
+        /// </summary>
+        void ShowRoomLobby();
+
+        /// <summary>
+        /// デッキ編成画面を表示
+        /// </summary>
+        void ShowDeckEdit();
+
+        /// <summary>
+        /// 連戦の報酬選択画面を表示
+        /// </summary>
+        void ShowCampaignReward();
+
+        /// <summary>
+        /// 連戦クリア画面を表示
+        /// </summary>
+        void ShowCampaignClear();
         
         /// <summary>
         /// 戦闘画面表示
