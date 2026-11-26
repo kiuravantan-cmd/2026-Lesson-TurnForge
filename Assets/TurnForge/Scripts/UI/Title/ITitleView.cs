@@ -3,28 +3,34 @@ using UnityEngine.Events;
 namespace TF.UI.Title
 {
     /// <summary>
-    /// タイトル画面の操作通知と、入力受付の切り替えを定義
+    /// タイトル画面の操作通知と入力受付
     /// </summary>
     public interface ITitleView
     {
         /// <summary>
-        /// 新しい戦闘の開始が指示されたときに通知
+        /// CPU対戦メニューを開く通知
         /// </summary>
-        event UnityAction StartRequested;
+        event UnityAction CpuRequested;
 
         /// <summary>
-        /// 保存したバトルの再開が要求されたときに通知
+        /// オンライン対戦メニューを開く通知
         /// </summary>
-        event UnityAction ResumeRequested;
-        
+        event UnityAction OnlineRequested;
+
         /// <summary>
-        /// 開始操作を受け付けるか設定
+        /// デッキ編成を開く通知
         /// </summary>
+        event UnityAction DeckEditRequested;
+
+        /// <summary>
+        /// 終了確認で終了が選ばれた通知
+        /// </summary>
+        event UnityAction QuitRequested;
+
+        /// <summary>
+        /// タイトル画面の入力受付を設定
+        /// </summary>
+        /// <param name="enabled">入力を受け付ける場合はtrue</param>
         void SetInputEnabled(bool enabled);
-
-        /// <summary>
-        /// 再開できる保存データがあるかを表示に反映する
-        /// </summary>
-        void SetResumeAvailable(bool available);
     }
 }

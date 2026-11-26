@@ -1,62 +1,49 @@
 using System;
-using Cysharp.Threading.Tasks;
 using TF.GameFlow;
 
 namespace TF.UI.Title
 {
     /// <summary>
-    /// タイトルの開始操作と、戦闘開始処理を接続
+    /// タイトルの操作を画面遷移とゲーム終了へ接続
     /// </summary>
     public sealed class TitlePresenter : IDisposable
     {
         /// <summary>
-        /// タイトル画面の操作と入力受付
+        /// タイトル画面の操作受付
         /// </summary>
         private readonly ITitleView _view;
 
         /// <summary>
-        /// ゲーム全体の進行状態
+        /// ゲーム全体の進行管理
         /// </summary>
         private readonly GameFlowController _gameFlow;
 
         /// <summary>
-        /// 外部から渡された非同期の戦闘開始処理
+        /// 確認後に呼び出すゲーム終了処理
         /// </summary>
-        private readonly Func<UniTask<bool>> _startBattleAsync;
-
-        private readonly Func<UniTask<bool>> _resumeBattleAsync;
-
-        private readonly Func<bool> _canResume;
+        private readonly Action _quitGame;
 
         /// <summary>
-        /// イベントを購読しているか
+        /// 操作通知を購読しているか
         /// </summary>
-        private bool _isInitialized = false;
+        private bool _isInitialized;
 
         /// <summary>
-        /// このPresenterからの開始指示を処理しているか
+        /// 破棄済みか
         /// </summary>
-        private bool _isStarting = false;
-        
-        /// <summary>
-        /// このPresenterが破棄されたか
-        /// </summary>
-        private bool _isDisposed = false;
+        private bool _isDisposed;
 
         /// <summary>
-        /// タイトル表示・進行状態・戦闘開始処理を受け取る
+        /// 画面・進行管理・終了処理を受け取る
         /// </summary>
-        public TitlePresenter (ITitleView view,
-                               GameFlowController gameFlow,
-                               Func<UniTask<bool>> startBattleAsync,
-                               Func<UniTask<bool>> resumeBattleAsync,
-                               Func<bool> canResume)
+        /// <param name="view">タイトル画面の操作受付</param>
+        /// <param name="gameFlow">ゲーム全体の進行管理</param>
+        /// <param name="quitGame">確認後に実行するゲーム終了処理</param>
+        public TitlePresenter(ITitleView view, GameFlowController gameFlow, Action quitGame)
         {
             _view = view;
             _gameFlow = gameFlow;
-            _startBattleAsync = startBattleAsync;
-            _resumeBattleAsync = resumeBattleAsync;
-            _canResume = canResume;
+            _quitGame = quitGame;
         }
 
         /// <summary>
@@ -64,8 +51,7 @@ namespace TF.UI.Title
         /// </summary>
         public bool TryInitialize()
         {
-            if (_isDisposed || _gameFlow == null || _view == null ||
-                _startBattleAsync == null || _resumeBattleAsync == null || _canResume == null)
+            if (_isDisposed || _view == null || _gameFlow == null || _quitGame == null)
             {
                 return false;
             }
@@ -75,84 +61,89 @@ namespace TF.UI.Title
                 return true;
             }
 
-            _view.StartRequested += HandleStartRequested;
-            _view.ResumeRequested += HandleResumeRequested;
+            _view.CpuRequested += HandleCpuRequested;
+            _view.OnlineRequested += HandleOnlineRequested;
+            _view.DeckEditRequested += HandleDeckEditRequested;
+            _view.QuitRequested += HandleQuitRequested;
             _gameFlow.StateChanged += HandleStateChanged;
             _isInitialized = true;
-
             RefreshInput();
             return true;
         }
 
         /// <summary>
-        /// タイトルでの開始指示を受け付ける
+        /// タイトルの操作を受け付けられるか
         /// </summary>
-        private void HandleStartRequested()
+        private bool CanHandle()
         {
-            HandleBattleRequested(false);
-        }
-
-        private void HandleResumeRequested()
-        {
-            HandleBattleRequested(true);
-        }
-
-        private void HandleBattleRequested(bool resumeSaveBattle)
-        {
-            if (_isDisposed || !_isInitialized || _isStarting || _gameFlow.CurrentState != GameState.Title) {
-                return;
-            }
-
-            if (resumeSaveBattle && !_canResume()) {
-                return;
-            }
-
-            _isStarting = true;
-            RefreshInput();
-
-            StartBattleAsync(resumeSaveBattle).Forget();
+            return !_isDisposed && _isInitialized && _gameFlow.CurrentState == GameState.Title;
         }
 
         /// <summary>
-        /// 戦闘開始処理の完了後、現在の状態に合わせて入力を更新
+        /// CPU対戦メニューへ進む
         /// </summary>
-        private async UniTaskVoid StartBattleAsync(bool resumeSaveBattle)
+        private void HandleCpuRequested()
         {
-            // 成功・失敗の画面遷移は、開始処理側が担当
-            await (resumeSaveBattle ? _resumeBattleAsync() : _startBattleAsync());
+            if (CanHandle())
+            {
+                _gameFlow.TryOpenCpuMenu();
+            }
+        }
 
-            _isStarting = false;
+        /// <summary>
+        /// オンライン対戦メニューへ進む
+        /// </summary>
+        private void HandleOnlineRequested()
+        {
+            if (CanHandle())
+            {
+                _gameFlow.TryOpenOnlineMenu();
+            }
+        }
 
-            // 待機中に破棄された場合は、Viewへアクセスしない
-            if (_isDisposed)
+        /// <summary>
+        /// デッキ編成へ進む
+        /// </summary>
+        private void HandleDeckEditRequested()
+        {
+            if (CanHandle())
+            {
+                _gameFlow.TryOpenDeckEdit();
+            }
+        }
+
+        /// <summary>
+        /// 終了確認後にゲームを終了
+        /// </summary>
+        private void HandleQuitRequested()
+        {
+            if (!CanHandle())
             {
                 return;
             }
-            
-            RefreshInput();
+
+            _view.SetInputEnabled(false);
+            _quitGame();
         }
 
         /// <summary>
-        /// ゲーム状態の変更に合わせて入力受付を更新
+        /// 状態変更に合わせて入力受付を更新
         /// </summary>
+        /// <param name="state">変更後のゲーム状態</param>
         private void HandleStateChanged(GameState state)
         {
-            if (_isDisposed)
+            if (!_isDisposed)
             {
-                return;
+                RefreshInput();
             }
-            
-            RefreshInput();
         }
 
         /// <summary>
-        /// タイトル表示中かつ開始処理中でない場合だけ操作を許可
+        /// タイトル表示中だけ入力を許可
         /// </summary>
         private void RefreshInput()
         {
-            bool enabled = !_isStarting && _gameFlow.CurrentState == GameState.Title;
-            _view.SetInputEnabled(enabled);
-            _view.SetResumeAvailable(_canResume());
+            _view.SetInputEnabled(_gameFlow.CurrentState == GameState.Title);
         }
 
         /// <summary>
@@ -166,14 +157,18 @@ namespace TF.UI.Title
             }
 
             _isDisposed = true;
-
-            if (_isInitialized)
+            if (!_isInitialized)
             {
-                _gameFlow.StateChanged -= HandleStateChanged;
-                _view.StartRequested -= HandleStartRequested;
-                _view.ResumeRequested -= HandleResumeRequested;
-                _isInitialized = false;
+                return;
             }
+
+            _gameFlow.StateChanged -= HandleStateChanged;
+            _view.CpuRequested -= HandleCpuRequested;
+            _view.OnlineRequested -= HandleOnlineRequested;
+            _view.DeckEditRequested -= HandleDeckEditRequested;
+            _view.QuitRequested -= HandleQuitRequested;
+            _isInitialized = false;
+            _view.SetInputEnabled(false);
         }
     }
 }

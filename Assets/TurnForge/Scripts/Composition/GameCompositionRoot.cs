@@ -239,8 +239,10 @@ namespace TF.Composition
                 return;
             }
 
-            _titlePresenter = new TitlePresenter(_titleView, _gameFlow, 
-                TryStartBattleAsync, TryResumeBattleAsync, () => CanResumeBattle);
+            _titlePresenter = new TitlePresenter(
+                _titleView,
+                _gameFlow,
+                QuitGame);
 
             if (!_titlePresenter.TryInitialize())
             {
@@ -305,6 +307,23 @@ namespace TF.Composition
             }
 
             InitializeGameAsync().Forget();
+        }
+
+        /// <summary>
+        /// 終了確認後にアプリを終了。Editorでは再生を停止
+        /// </summary>
+        private void QuitGame()
+        {
+            if (_isReleased || CurrentState != GameState.Title)
+            {
+                return;
+            }
+
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
         }
 
         /// <summary>
