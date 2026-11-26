@@ -8,7 +8,7 @@ namespace TF.UI.Result
     /// 戦闘結果の表示と、結果画面の操作通知を担当
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class ResultView : MonoBehaviour, IResultView
+    public sealed class ResultView : MonoBehaviour
     {
         /// <summary>
         /// 勝敗を表示するテキスト

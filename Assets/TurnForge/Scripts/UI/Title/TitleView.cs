@@ -12,7 +12,7 @@ namespace TF.UI.Title
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(UiSelectionController))]
-    public sealed class TitleView : MonoBehaviour, ITitleView, ICancelHandler
+    public sealed class TitleView : MonoBehaviour, ICancelHandler
     {
         /// <summary>
         /// CPU対戦メニューを開くボタン

@@ -16,7 +16,7 @@ namespace TF.UI.Battle
         /// <summary>
         /// 戦闘画面
         /// </summary>
-        private readonly IBattleView _view;
+        private readonly BattleView _view;
 
         /// <summary>
         /// 行動受付と戦闘状態
@@ -98,7 +98,11 @@ namespace TF.UI.Battle
         /// <summary>
         /// 画面と開始済みのカード戦を受け取る
         /// </summary>
-        public BattlePresenter(IBattleView view, BattleFlowController flow, DeckValidator decks, BattleSide player)
+        /// <param name="view">戦闘画面の操作受付と表示</param>
+        /// <param name="flow">開始済みの戦闘進行</param>
+        /// <param name="decks">カード情報とデッキ構築ルール</param>
+        /// <param name="player">プレイヤーが操作する陣営</param>
+        public BattlePresenter(BattleView view, BattleFlowController flow, DeckValidator decks, BattleSide player)
         {
             _view = view;
             _flow = flow;

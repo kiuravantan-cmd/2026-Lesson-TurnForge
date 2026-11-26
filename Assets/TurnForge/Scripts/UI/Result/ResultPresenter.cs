@@ -14,7 +14,7 @@ namespace TF.UI.Result
         /// <summary>
         /// 結果画面の表示と操作通知
         /// </summary>
-        private readonly IResultView _view;
+        private readonly ResultView _view;
 
         /// <summary>
         /// ゲーム全体の進行管理
@@ -65,8 +65,12 @@ namespace TF.UI.Result
         /// <summary>
         /// 表示・進行管理・再戦処理・プレイヤーの陣営を受け取る
         /// </summary>
+        /// <param name="view">結果画面の操作受付と表示</param>
+        /// <param name="gameFlow">ゲーム全体の進行管理</param>
+        /// <param name="startBattleAsync">再戦を開始する処理</param>
+        /// <param name="playerSide">プレイヤーが操作する陣営</param>
         public ResultPresenter (
-            IResultView view,
+            ResultView view,
             GameFlowController gameFlow,
             Func<UniTask<bool>> startBattleAsync,
             BattleSide playerSide)

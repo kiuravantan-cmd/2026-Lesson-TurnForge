@@ -16,7 +16,7 @@ namespace TF.UI.GameFlow
         /// <summary>
         /// 画面の表示切替
         /// </summary>
-        private readonly IGameScreenView _view;
+        private readonly GameScreenView _view;
 
         /// <summary>
         /// 状態変更を購読しているか
@@ -31,7 +31,9 @@ namespace TF.UI.GameFlow
         /// <summary>
         /// 進行管理と画面表示を受け取る
         /// </summary>
-        public GameScreenPresenter(GameFlowController gameFlow, IGameScreenView view)
+        /// <param name="gameFlow">ゲーム全体の進行管理</param>
+        /// <param name="view">画面の表示切り替え</param>
+        public GameScreenPresenter(GameFlowController gameFlow, GameScreenView view)
         {
             _gameFlow = gameFlow;
             _view = view;

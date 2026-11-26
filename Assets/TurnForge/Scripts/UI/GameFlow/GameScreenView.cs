@@ -3,7 +3,7 @@
 namespace TF.UI.GameFlow
 {
     [DisallowMultipleComponent]
-    public sealed class GameScreenView : MonoBehaviour, IGameScreenView
+    public sealed class GameScreenView : MonoBehaviour
     {
         /// <summary>
         /// ローディング画面のルート

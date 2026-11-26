@@ -11,7 +11,7 @@ namespace TF.UI.Title
         /// <summary>
         /// タイトル画面の操作受付
         /// </summary>
-        private readonly ITitleView _view;
+        private readonly TitleView _view;
 
         /// <summary>
         /// ゲーム全体の進行管理
@@ -39,7 +39,7 @@ namespace TF.UI.Title
         /// <param name="view">タイトル画面の操作受付</param>
         /// <param name="gameFlow">ゲーム全体の進行管理</param>
         /// <param name="quitGame">確認後に実行するゲーム終了処理</param>
-        public TitlePresenter(ITitleView view, GameFlowController gameFlow, Action quitGame)
+        public TitlePresenter(TitleView view, GameFlowController gameFlow, Action quitGame)
         {
             _view = view;
             _gameFlow = gameFlow;

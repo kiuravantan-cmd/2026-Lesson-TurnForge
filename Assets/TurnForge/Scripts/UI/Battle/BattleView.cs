@@ -17,7 +17,7 @@ namespace TF.UI.Battle
     /// <summary>
     /// 戦闘状態と手札を表示し、入力を通知する
     /// </summary>
-    public sealed class BattleView : MonoBehaviour, IBattleView, ICancelHandler
+    public sealed class BattleView : MonoBehaviour, ICancelHandler
     {
         /// <summary>
         /// 先攻の状態表示
