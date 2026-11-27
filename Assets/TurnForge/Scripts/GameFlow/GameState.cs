@@ -64,11 +64,6 @@
         RoomLobby = 16,
 
         /// <summary>
-        /// デッキ編成
-        /// </summary>
-        DeckEdit = 17,
-
-        /// <summary>
         /// 連戦の報酬選択
         /// </summary>
         CampaignReward = 18,

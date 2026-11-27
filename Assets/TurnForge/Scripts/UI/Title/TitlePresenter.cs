@@ -63,7 +63,6 @@ namespace TF.UI.Title
 
             _view.CpuRequested += HandleCpuRequested;
             _view.OnlineRequested += HandleOnlineRequested;
-            _view.DeckEditRequested += HandleDeckEditRequested;
             _view.QuitRequested += HandleQuitRequested;
             _gameFlow.StateChanged += HandleStateChanged;
             _isInitialized = true;
@@ -98,17 +97,6 @@ namespace TF.UI.Title
             if (CanHandle())
             {
                 _gameFlow.TryOpenOnlineMenu();
-            }
-        }
-
-        /// <summary>
-        /// デッキ編成へ進む
-        /// </summary>
-        private void HandleDeckEditRequested()
-        {
-            if (CanHandle())
-            {
-                _gameFlow.TryOpenDeckEdit();
             }
         }
 
@@ -165,7 +153,6 @@ namespace TF.UI.Title
             _gameFlow.StateChanged -= HandleStateChanged;
             _view.CpuRequested -= HandleCpuRequested;
             _view.OnlineRequested -= HandleOnlineRequested;
-            _view.DeckEditRequested -= HandleDeckEditRequested;
             _view.QuitRequested -= HandleQuitRequested;
             _isInitialized = false;
             _view.SetInputEnabled(false);

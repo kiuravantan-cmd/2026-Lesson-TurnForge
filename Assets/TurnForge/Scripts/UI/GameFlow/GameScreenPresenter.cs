@@ -110,9 +110,6 @@ namespace TF.UI.GameFlow
                     _view.ShowRoomLobby();
                     break;
 
-                case GameState.DeckEdit:
-                    _view.ShowDeckEdit();
-                    break;
 
                 case GameState.CampaignReward:
                     _view.ShowCampaignReward();

@@ -27,11 +27,6 @@ namespace TF.UI.Title
         [SerializeField] private Button _onlineButton;
 
         /// <summary>
-        /// デッキ編成を開くボタン
-        /// </summary>
-        [SerializeField] private Button _deckEditButton;
-
-        /// <summary>
         /// 終了確認を開くボタン
         /// </summary>
         [SerializeField] private Button _quitButton;
@@ -82,11 +77,6 @@ namespace TF.UI.Title
         public event UnityAction OnlineRequested;
 
         /// <summary>
-        /// デッキ編成を開く通知
-        /// </summary>
-        public event UnityAction DeckEditRequested;
-
-        /// <summary>
         /// 終了確認で終了が選ばれた通知
         /// </summary>
         public event UnityAction QuitRequested;
@@ -112,7 +102,6 @@ namespace TF.UI.Title
 
             _cpuButton.onClick.AddListener(HandleCpuClicked);
             _onlineButton.onClick.AddListener(HandleOnlineClicked);
-            _deckEditButton.onClick.AddListener(HandleDeckEditClicked);
             _quitButton.onClick.AddListener(HandleQuitClicked);
             _confirmQuitButton.onClick.AddListener(HandleConfirmQuitClicked);
             _cancelQuitButton.onClick.AddListener(HandleCancelQuitClicked);
@@ -132,11 +121,6 @@ namespace TF.UI.Title
             if (_onlineButton != null)
             {
                 _onlineButton.onClick.RemoveListener(HandleOnlineClicked);
-            }
-
-            if (_deckEditButton != null)
-            {
-                _deckEditButton.onClick.RemoveListener(HandleDeckEditClicked);
             }
 
             if (_quitButton != null)
@@ -164,7 +148,6 @@ namespace TF.UI.Title
         {
             return _cpuButton != null
                 && _onlineButton != null
-                && _deckEditButton != null
                 && _quitButton != null
                 && _quitConfirmation != null
                 && _confirmQuitButton != null
@@ -206,11 +189,6 @@ namespace TF.UI.Title
             if (_onlineButton != null)
             {
                 _onlineButton.interactable = menuEnabled;
-            }
-
-            if (_deckEditButton != null)
-            {
-                _deckEditButton.interactable = menuEnabled;
             }
 
             if (_quitButton != null)
@@ -304,17 +282,6 @@ namespace TF.UI.Title
             if (CanHandle(_onlineButton, false))
             {
                 OnlineRequested?.Invoke();
-            }
-        }
-
-        /// <summary>
-        /// デッキ編成を開く操作を通知
-        /// </summary>
-        private void HandleDeckEditClicked()
-        {
-            if (CanHandle(_deckEditButton, false))
-            {
-                DeckEditRequested?.Invoke();
             }
         }
 

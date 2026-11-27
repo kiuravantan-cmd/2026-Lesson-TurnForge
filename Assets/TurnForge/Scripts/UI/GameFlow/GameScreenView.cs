@@ -46,11 +46,6 @@ namespace TF.UI.GameFlow
         [SerializeField] private GameObject _roomLobbyScreen;
 
         /// <summary>
-        /// デッキ編成画面のルート
-        /// </summary>
-        [SerializeField] private GameObject _deckEditScreen;
-
-        /// <summary>
         /// 連戦の報酬選択画面のルート
         /// </summary>
         [SerializeField] private GameObject _campaignRewardScreen;
@@ -165,14 +160,6 @@ namespace TF.UI.GameFlow
         }
 
         /// <summary>
-        /// デッキ編成画面を表示
-        /// </summary>
-        public void ShowDeckEdit()
-        {
-            ShowOnly(_deckEditScreen);
-        }
-
-        /// <summary>
         /// 連戦の報酬選択画面を表示
         /// </summary>
         public void ShowCampaignReward()
@@ -233,7 +220,6 @@ namespace TF.UI.GameFlow
             HideIfDifferent(_createRoomScreen, target);
             HideIfDifferent(_joinRoomScreen, target);
             HideIfDifferent(_roomLobbyScreen, target);
-            HideIfDifferent(_deckEditScreen, target);
             HideIfDifferent(_campaignRewardScreen, target);
             HideIfDifferent(_campaignClearScreen, target);
             HideIfDifferent(_battleScreen, target);

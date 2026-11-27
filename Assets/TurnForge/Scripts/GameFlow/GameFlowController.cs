@@ -77,14 +77,6 @@ namespace TF.GameFlow
         }
 
         /// <summary>
-        /// タイトルからデッキ編成を開く
-        /// </summary>
-        public bool TryOpenDeckEdit()
-        {
-            return TryTransition(GameState.Title, GameState.DeckEdit);
-        }
-
-        /// <summary>
         /// ルーム作成の設定を開く
         /// </summary>
         public bool TryOpenRoomCreation()
@@ -256,7 +248,6 @@ namespace TF.GameFlow
 
                 case GameState.CpuMenu:
                 case GameState.OnlineMenu:
-                case GameState.DeckEdit:
                 case GameState.CampaignClear:
                     return TryTransition(CurrentState, GameState.Title);
 
