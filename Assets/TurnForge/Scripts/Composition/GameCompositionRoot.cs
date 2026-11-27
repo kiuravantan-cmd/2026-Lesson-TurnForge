@@ -16,6 +16,7 @@ using TF.UI.Battle;
 using TF.UI.Common;
 using TF.UI.CpuMenu;
 using TF.UI.GameFlow;
+using TF.UI.OnlineMenu;
 using TF.UI.Result;
 using TF.UI.Title;
 using UnityEngine;
@@ -53,6 +54,11 @@ namespace TF.Composition
         /// CPUメニューの操作受付と案内表示
         /// </summary>
         [SerializeField] private CpuMenuView _cpuMenuView;
+
+        /// <summary>
+        /// オンライン対戦メニューの戻る操作受付
+        /// </summary>
+        [SerializeField] private OnlineMenuView _onlineMenuView;
 
         /// <summary>
         /// 戦闘画面の操作受付と表示
@@ -145,6 +151,11 @@ namespace TF.Composition
         /// CPUメニューの操作と画面遷移を接続
         /// </summary>
         private CpuMenuPresenter _cpuMenuPresenter;
+
+        /// <summary>
+        /// オンライン対戦メニューの戻る操作と画面遷移を接続
+        /// </summary>
+        private OnlineMenuPresenter _onlineMenuPresenter;
 
         /// <summary>
         /// 戦闘結果の表示と再戦・タイトルへの遷移を接続
@@ -277,6 +288,24 @@ namespace TF.Composition
             if (!_cpuMenuPresenter.TryInitialize())
             {
                 Debug.LogError("CpuMenuPresenterを初期化できませんでした。", this);
+                Release();
+                enabled = false;
+                return;
+            }
+
+            if (_onlineMenuView == null)
+            {
+                Debug.LogError("OnlineMenuViewが設定されていません。", this);
+                Release();
+                enabled = false;
+                return;
+            }
+
+            _onlineMenuPresenter = new OnlineMenuPresenter(_onlineMenuView, _gameFlow);
+
+            if (!_onlineMenuPresenter.TryInitialize())
+            {
+                Debug.LogError("OnlineMenuPresenterを初期化できませんでした。", this);
                 Release();
                 enabled = false;
                 return;
@@ -778,6 +807,8 @@ namespace TF.Composition
             _titlePresenter = null;
             _cpuMenuPresenter?.Dispose();
             _cpuMenuPresenter = null;
+            _onlineMenuPresenter?.Dispose();
+            _onlineMenuPresenter = null;
             _resultPresenter?.Dispose();
             _resultPresenter = null;
 

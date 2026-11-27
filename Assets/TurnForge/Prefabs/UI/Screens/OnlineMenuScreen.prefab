@@ -149,6 +149,7 @@ GameObject:
   - component: {fileID: 7066211441819908063}
   - component: {fileID: 3116378297990035673}
   - component: {fileID: 2221312982098013033}
+  - component: {fileID: 7764173553616267507}
   m_Layer: 0
   m_Name: OnlineMenuScreen
   m_TagString: Untagged
@@ -230,6 +231,19 @@ MonoBehaviour:
   - {fileID: 6653176753472044393}
   - {fileID: 4687064920702246060}
   - {fileID: 2570234469841150835}
+--- !u!114 &7764173553616267507
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3850328852643131435}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 769dad3b3578cbf4c85ab8e616006a93, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TF.UI.OnlineMenu.OnlineMenuView
+  _backButton: {fileID: 2570234469841150835}
 --- !u!1 &3985242574543565633
 GameObject:
   m_ObjectHideFlags: 0
