@@ -150,12 +150,20 @@ namespace TF.UI.Title
                 return;
             }
 
-            _gameFlow.StateChanged -= HandleStateChanged;
-            _view.CpuRequested -= HandleCpuRequested;
-            _view.OnlineRequested -= HandleOnlineRequested;
-            _view.QuitRequested -= HandleQuitRequested;
+            if (_gameFlow != null)
+            {
+                _gameFlow.StateChanged -= HandleStateChanged;
+            }
+
+            if (_view != null)
+            {
+                _view.CpuRequested -= HandleCpuRequested;
+                _view.OnlineRequested -= HandleOnlineRequested;
+                _view.QuitRequested -= HandleQuitRequested;
+                _view.SetInputEnabled(false);
+            }
+
             _isInitialized = false;
-            _view.SetInputEnabled(false);
         }
     }
 }

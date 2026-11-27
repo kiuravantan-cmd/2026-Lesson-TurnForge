@@ -2,14 +2,11 @@ using Cysharp.Threading.Tasks;
 using System;
 using System.Collections.Generic;
 using System.IO;
-using TF.Battle;
 using TF.Battle.AI;
 using TF.Battle.Decks;
-using TF.Battle.Factories;
 using TF.Battle.Flow;
 using TF.Battle.Models;
 using TF.Battle.Preparation;
-using TF.Battle.Rules;
 using TF.Battle.Saving;
 using TF.GameFlow;
 using TF.Infrastructure.Saving;
@@ -17,6 +14,7 @@ using TF.Infrastructure.Updating;
 using TF.MasterData;
 using TF.UI.Battle;
 using TF.UI.Common;
+using TF.UI.CpuMenu;
 using TF.UI.GameFlow;
 using TF.UI.Result;
 using TF.UI.Title;
@@ -50,6 +48,11 @@ namespace TF.Composition
         /// タイトル画面の操作受付
         /// </summary>
         [SerializeField] private TitleView _titleView;
+
+        /// <summary>
+        /// CPUメニューの操作受付と案内表示
+        /// </summary>
+        [SerializeField] private CpuMenuView _cpuMenuView;
 
         /// <summary>
         /// 戦闘画面の操作受付と表示
@@ -137,6 +140,11 @@ namespace TF.Composition
         /// タイトル画面の操作受付と、戦闘開始処理を接続するPresenter
         /// </summary>
         private TitlePresenter _titlePresenter;
+
+        /// <summary>
+        /// CPUメニューの操作と画面遷移を接続
+        /// </summary>
+        private CpuMenuPresenter _cpuMenuPresenter;
 
         /// <summary>
         /// 戦闘結果の表示と再戦・タイトルへの遷移を接続
@@ -252,6 +260,28 @@ namespace TF.Composition
                 return;
             }
 
+            if (_cpuMenuView == null)
+            {
+                Debug.LogError("CpuMenuViewが設定されていません。", this);
+                Release();
+                enabled = false;
+                return;
+            }
+
+            _cpuMenuPresenter = new CpuMenuPresenter(
+                _cpuMenuView,
+                _gameFlow,
+                CanResumeCpuCampaign,
+                TryResumeBattleAsync);
+
+            if (!_cpuMenuPresenter.TryInitialize())
+            {
+                Debug.LogError("CpuMenuPresenterを初期化できませんでした。", this);
+                Release();
+                enabled = false;
+                return;
+            }
+
             if (_battleView == null)
             {
                 Debug.LogError("BattleViewが設定されていません。", this);
@@ -324,6 +354,14 @@ namespace TF.Composition
 #else
             Application.Quit();
 #endif
+        }
+
+        /// <summary>
+        /// CPU連戦の途中データから再開できるか取得
+        /// </summary>
+        private bool CanResumeCpuCampaign()
+        {
+            return CanResumeBattle;
         }
 
         /// <summary>
@@ -738,6 +776,8 @@ namespace TF.Composition
             _gameScreenPresenter = null;
             _titlePresenter?.Dispose();
             _titlePresenter = null;
+            _cpuMenuPresenter?.Dispose();
+            _cpuMenuPresenter = null;
             _resultPresenter?.Dispose();
             _resultPresenter = null;
 
