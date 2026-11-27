@@ -56,6 +56,11 @@ namespace TF.Composition
         [SerializeField] private CpuMenuView _cpuMenuView;
 
         /// <summary>
+        /// プリセット一覧とデッキ内容の表示・操作受付
+        /// </summary>
+        [SerializeField] private CpuDeckSelectView _cpuDeckSelectView;
+
+        /// <summary>
         /// オンライン対戦メニューの戻る操作受付
         /// </summary>
         [SerializeField] private OnlineMenuView _onlineMenuView;
@@ -151,6 +156,11 @@ namespace TF.Composition
         /// CPUメニューの操作と画面遷移を接続
         /// </summary>
         private CpuMenuPresenter _cpuMenuPresenter;
+
+        /// <summary>
+        /// プリセット選択と戦闘開始を接続
+        /// </summary>
+        private CpuDeckSelectPresenter _cpuDeckSelectPresenter;
 
         /// <summary>
         /// オンライン対戦メニューの戻る操作と画面遷移を接続
@@ -288,6 +298,29 @@ namespace TF.Composition
             if (!_cpuMenuPresenter.TryInitialize())
             {
                 Debug.LogError("CpuMenuPresenterを初期化できませんでした。", this);
+                Release();
+                enabled = false;
+                return;
+            }
+
+            if (_cpuDeckSelectView == null)
+            {
+                Debug.LogError("CpuDeckSelectViewが設定されていません。", this);
+                Release();
+                enabled = false;
+                return;
+            }
+
+            _cpuDeckSelectPresenter = new CpuDeckSelectPresenter(
+                _cpuDeckSelectView,
+                _gameFlow,
+                MasterDataAccessor.Instance,
+                _deckRuleId,
+                TryStartPresetBattleAsync);
+
+            if (!_cpuDeckSelectPresenter.TryInitialize())
+            {
+                Debug.LogError("CpuDeckSelectPresenterを初期化できませんでした。", this);
                 Release();
                 enabled = false;
                 return;
@@ -546,7 +579,7 @@ namespace TF.Composition
         }
 
         /// <summary>
-        /// マスターのプリセットからCPU単戦を作る
+        /// マスターのプリセットから1試合分のカード戦を作る
         /// </summary>
         /// <param name="accessor"></param>
         /// <param name="ruleId"></param>
@@ -590,6 +623,24 @@ namespace TF.Composition
             return true;
         }
 
+        /// <summary>
+        /// 選択画面で決めたプリセットを使って戦闘を開始
+        /// </summary>
+        /// <param name="playerPresetId">プレイヤーが選んだプリセットID</param>
+        public UniTask<bool> TryStartPresetBattleAsync(ulong playerPresetId)
+        {
+            MasterDataAccessor accessor = MasterDataAccessor.Instance;
+            if (_isReleased || _isStartingBattle || CurrentState != GameState.CpuDeckSelect ||
+                accessor == null || !accessor.IsInitialized ||
+                !accessor.Any<DeckPresetDataRecord>(playerPresetId))
+            {
+                return UniTask.FromResult(false);
+            }
+
+            _playerPresetId = playerPresetId;
+            return TryBattleAsync(false);
+        }
+
         public UniTask<bool> TryStartBattleAsync()
         {
             return TryBattleAsync(false);
@@ -601,8 +652,9 @@ namespace TF.Composition
         }
 
         /// <summary>
-        /// タイトルまたは結果画面から、準備を経由して戦闘を開始
+        /// 開始可能な画面から、準備を経由して戦闘を開始
         /// </summary>
+        /// <param name="resumeSaveBattle">保存した戦闘を再開する場合はtrue</param>
         private async UniTask<bool> TryBattleAsync(bool resumeSaveBattle)
         {
             if (_isReleased || _isStartingBattle || _gameFlow == null || _battleLoading == null)
@@ -614,6 +666,7 @@ namespace TF.Composition
             {
                 case GameState.Title:
                 case GameState.Result:
+                case GameState.CpuDeckSelect:
                     break;
 
                 case GameState.Inactive:
@@ -807,6 +860,8 @@ namespace TF.Composition
             _titlePresenter = null;
             _cpuMenuPresenter?.Dispose();
             _cpuMenuPresenter = null;
+            _cpuDeckSelectPresenter?.Dispose();
+            _cpuDeckSelectPresenter = null;
             _onlineMenuPresenter?.Dispose();
             _onlineMenuPresenter = null;
             _resultPresenter?.Dispose();
