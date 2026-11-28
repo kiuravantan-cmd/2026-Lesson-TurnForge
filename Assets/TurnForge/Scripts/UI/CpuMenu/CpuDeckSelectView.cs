@@ -47,17 +47,17 @@ namespace TF.UI.CpuMenu
         /// <summary>
         /// 選択中のプリセット名
         /// </summary>
-        [SerializeField] private TMP_Text _selectedName;
+        [SerializeField] private TextMeshProUGUI _selectedName;
 
         /// <summary>
         /// デッキに含まれるカードの一覧
         /// </summary>
-        [SerializeField] private TMP_Text _deckDetails;
+        [SerializeField] private TextMeshProUGUI _deckDetails;
 
         /// <summary>
         /// 開始状況や失敗理由の案内
         /// </summary>
-        [SerializeField] private TMP_Text _message;
+        [SerializeField] private TextMeshProUGUI _message;
 
         /// <summary>
         /// 生成済みのプリセット項目

@@ -232,6 +232,19 @@ namespace TF.GameFlow
         }
 
         /// <summary>
+        /// リタイアが確定した連戦からタイトルへ戻る
+        /// </summary>
+        public bool TryReturnAfterRetire()
+        {
+            if (CurrentState == GameState.Battle || CurrentState == GameState.CampaignReward)
+            {
+                return TryTransition(CurrentState, GameState.Title);
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// 各メニューから一つ前の画面へ戻る
         /// </summary>
         public bool TryBackFromMenu()

@@ -30,7 +30,7 @@ namespace TF.UI.CpuMenu
         /// <summary>
         /// 読み込み状況や失敗理由の表示
         /// </summary>
-        [SerializeField] private TMP_Text _message;
+        [SerializeField] private TextMeshProUGUI _message;
 
         /// <summary>
         /// メニュー全体の入力受付状態

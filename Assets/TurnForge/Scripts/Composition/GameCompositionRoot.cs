@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using TF.Battle.AI;
+using TF.Battle.Campaign;
 using TF.Battle.Decks;
 using TF.Battle.Flow;
 using TF.Battle.Models;
@@ -13,6 +14,7 @@ using TF.Infrastructure.Saving;
 using TF.Infrastructure.Updating;
 using TF.MasterData;
 using TF.UI.Battle;
+using TF.UI.Campaign;
 using TF.UI.Common;
 using TF.UI.CpuMenu;
 using TF.UI.GameFlow;
@@ -61,6 +63,11 @@ namespace TF.Composition
         [SerializeField] private CpuDeckSelectView _cpuDeckSelectView;
 
         /// <summary>
+        /// 連戦の進捗・報酬・終了確認の表示
+        /// </summary>
+        [SerializeField] private CpuCampaignView _campaignView;
+
+        /// <summary>
         /// オンライン対戦メニューの戻る操作受付
         /// </summary>
         [SerializeField] private OnlineMenuView _onlineMenuView;
@@ -79,16 +86,6 @@ namespace TF.Composition
         /// 使用するデッキ構築ルールのID
         /// </summary>
         [SerializeField] private ulong _deckRuleId = 1;
-
-        /// <summary>
-        /// プレイヤーのプリセットID
-        /// </summary>
-        [SerializeField] private ulong _playerPresetId = 1;
-
-        /// <summary>
-        /// CPUのプリセットID
-        /// </summary>
-        [SerializeField] private ulong _cpuPresetId = 2;
 
         /// <summary>
         /// 各画面のUI選択を管理するコンポーネント
@@ -161,6 +158,16 @@ namespace TF.Composition
         /// プリセット選択と戦闘開始を接続
         /// </summary>
         private CpuDeckSelectPresenter _cpuDeckSelectPresenter;
+
+        /// <summary>
+        /// 連戦の画面操作と進行を接続
+        /// </summary>
+        private CpuCampaignPresenter _campaignPresenter;
+
+        /// <summary>
+        /// 各試合を通して保持する連戦の状態
+        /// </summary>
+        private CpuCampaign _campaign;
 
         /// <summary>
         /// オンライン対戦メニューの戻る操作と画面遷移を接続
@@ -368,6 +375,27 @@ namespace TF.Composition
             
             _battleLoading = new BattleLoadingController(_gameFlow, preparation);
 
+            if (_campaignView == null)
+            {
+                Debug.LogError("CpuCampaignViewが設定されていません。", this);
+                Release();
+                enabled = false;
+                return;
+            }
+
+            _campaignPresenter = new CpuCampaignPresenter(
+                _campaignView, _gameFlow, MasterDataAccessor.Instance,
+                GetCampaign, TryStartNextCampaignBattleAsync, EndCampaignToTitle);
+            if (!_campaignPresenter.TryInitialize())
+            {
+                Debug.LogError("CpuCampaignPresenterを初期化できませんでした。", this);
+                Release();
+                enabled = false;
+                return;
+            }
+
+            _campaignView.RetirePromptChanged += HandleCampaignRetirePrompt;
+
             if (_resultView == null)
             {
                 Debug.LogError("ResultViewが設定されていません。", this);
@@ -380,8 +408,9 @@ namespace TF.Composition
             _resultPresenter = new ResultPresenter(
                 _resultView,
                 _gameFlow,
-                TryStartBattleAsync,
-                BattleSide.First);
+                ContinueCampaignResultAsync,
+                BattleSide.First,
+                EndCampaignToTitle);
 
             if (!_resultPresenter.TryInitialize())
             {
@@ -548,9 +577,13 @@ namespace TF.Composition
                 return false;
             }
 
-            if (!TryCreatePresetCardBattle(MasterDataAccessor.Instance,
-                _deckRuleId, _playerPresetId, _cpuPresetId,
-                out var decks, out var flow, out string error))
+            if (_campaign == null)
+            {
+                return false;
+            }
+
+            DeckValidator decks = _campaign.Decks;
+            if (!_campaign.TryCreateBattle(out BattleFlowController flow, out string error))
             {
                 Debug.LogError(error, this);
                 return false;
@@ -579,71 +612,122 @@ namespace TF.Composition
         }
 
         /// <summary>
-        /// マスターのプリセットから1試合分のカード戦を作る
+        /// 選択したプリセットで3連戦を作り、最初の試合を開始
         /// </summary>
-        /// <param name="accessor"></param>
-        /// <param name="ruleId"></param>
-        /// <param name="playerPresetId"></param>
-        /// <param name="cpuPresetId"></param>
-        /// <param name="decks"></param>
-        /// <param name="flow"></param>
-        /// <param name="error"></param>
-        /// <returns></returns>
-        private static bool TryCreatePresetCardBattle(
-            MasterDataAccessor accessor, ulong ruleId, ulong playerPresetId, ulong cpuPresetId,
-            out DeckValidator decks, out BattleFlowController flow, out string error)
-        {
-            decks = null;
-            flow = null;
-
-            if (accessor == null || !accessor.IsInitialized ||
-                !accessor.TryGetById(ruleId, out DeckRuleRecord rule))
-            {
-                error = "デッキ構築ルールを読み込めませんでした。";
-                return false;
-            }
-
-            if (!accessor.TryGetById(playerPresetId, out DeckPresetDataRecord playerPreset) ||
-                !playerPreset.TryCreateCardIds(out int[] playerIds) ||
-                !accessor.TryGetById(cpuPresetId, out DeckPresetDataRecord cpuPreset) ||
-                !cpuPreset.TryCreateCardIds(out int[] cpuIds))
-            {
-                error = "プリセットのデッキを読み込めませんでした。";
-                return false;
-            }
-
-            var validator = new DeckValidator(rule,
-                id => accessor.GetById<CardMasterRecord>((ulong)id));
-            if (!BattleFlowController.TryStartCardBattle(validator, playerIds, cpuIds, new System.Random(), out flow, out error))
-            {
-                return false;
-            }
-
-            decks = validator;
-            return true;
-        }
-
-        /// <summary>
-        /// 選択画面で決めたプリセットを使って戦闘を開始
-        /// </summary>
-        /// <param name="playerPresetId">プレイヤーが選んだプリセットID</param>
+        /// <param name="playerPresetId">開始時のプリセットID</param>
         public UniTask<bool> TryStartPresetBattleAsync(ulong playerPresetId)
         {
-            MasterDataAccessor accessor = MasterDataAccessor.Instance;
-            if (_isReleased || _isStartingBattle || CurrentState != GameState.CpuDeckSelect ||
-                accessor == null || !accessor.IsInitialized ||
-                !accessor.Any<DeckPresetDataRecord>(playerPresetId))
+            if (_isReleased || _isStartingBattle || CurrentState != GameState.CpuDeckSelect)
             {
                 return UniTask.FromResult(false);
             }
 
-            _playerPresetId = playerPresetId;
+            if (!CpuCampaign.TryCreate(MasterDataAccessor.Instance, _deckRuleId, playerPresetId,
+                out CpuCampaign campaign, out string error))
+            {
+                Debug.LogError(error, this);
+                return UniTask.FromResult(false);
+            }
+
+            _campaign = campaign;
             return TryBattleAsync(false);
         }
 
-        public UniTask<bool> TryStartBattleAsync()
+        /// <summary>
+        /// 現在の連戦を取得
+        /// </summary>
+        private CpuCampaign GetCampaign()
         {
+            return _campaign;
+        }
+
+        /// <summary>
+        /// 結果画面から報酬またはクリアへ進む
+        /// </summary>
+        private UniTask<bool> ContinueCampaignResultAsync()
+        {
+            if (_isReleased || CurrentState != GameState.Result || _campaign == null)
+            {
+                return UniTask.FromResult(false);
+            }
+
+            if (_campaign.Phase == CampaignPhase.Reward)
+            {
+                return UniTask.FromResult(_gameFlow.SetupCampaignReward());
+            }
+
+            return UniTask.FromResult(_campaign.Phase == CampaignPhase.Cleared && _gameFlow.TryShowCampaignClear());
+        }
+
+        /// <summary>
+        /// 報酬の確定または確定済みの次戦の再試行
+        /// </summary>
+        /// <param name="rewardId">交換する報酬ID。見送りはnull</param>
+        /// <param name="replaceIndex">交換前のデッキ位置。見送りはnull</param>
+        private UniTask<bool> TryStartNextCampaignBattleAsync(int? rewardId, int? replaceIndex)
+        {
+            if (_isReleased || _isStartingBattle || _campaign == null ||
+                CurrentState != GameState.CampaignReward)
+            {
+                return UniTask.FromResult(false);
+            }
+
+            if (_campaign.Phase == CampaignPhase.Reward && !_campaign.TryAdvance(rewardId, replaceIndex))
+            {
+                return UniTask.FromResult(false);
+            }
+
+            if (_campaign.Phase != CampaignPhase.Battle)
+            {
+                return UniTask.FromResult(false);
+            }
+
             return TryBattleAsync(false);
+        }
+
+        /// <summary>
+        /// リタイア確認中はCPUの新しい行動を止める
+        /// </summary>
+        /// <param name="visible">リタイア確認が表示中の場合はtrue</param>
+        private void HandleCampaignRetirePrompt(bool visible)
+        {
+            if (_isReleased)
+            {
+                return;
+            }
+
+            _battleCpu?.SetEnabled(!visible && CurrentState == GameState.Battle);
+        }
+
+        /// <summary>
+        /// 連戦を終了し、試合のリソースを解放してタイトルへ戻る
+        /// </summary>
+        private void EndCampaignToTitle()
+        {
+            if (_isReleased || _gameFlow == null)
+            {
+                return;
+            }
+
+            GameState state = CurrentState;
+            if (state != GameState.Battle && state != GameState.CampaignReward &&
+                state != GameState.Result && state != GameState.CampaignClear)
+            {
+                return;
+            }
+
+            _campaign?.End();
+            _campaign = null;
+            ReleaseBattle();
+            _battleLoading?.ReleasePreparatedResources();
+            if (state == GameState.Battle || state == GameState.CampaignReward)
+            {
+                _gameFlow.TryReturnAfterRetire();
+            }
+            else
+            {
+                _gameFlow.TryReturnToTitle();
+            }
         }
 
         public UniTask<bool> TryResumeBattleAsync()
@@ -667,6 +751,7 @@ namespace TF.Composition
                 case GameState.Title:
                 case GameState.Result:
                 case GameState.CpuDeckSelect:
+                case GameState.CampaignReward:
                     break;
 
                 case GameState.Inactive:
@@ -779,32 +864,34 @@ namespace TF.Composition
         }
 
         /// <summary>
-        /// 最後の演出が完了したら、結果画面へ進む
+        /// 試合結果を連戦へ反映して結果画面を開く
         /// </summary>
+        /// <param name="state">現在の試合の決着状態</param>
         private void HandleBattleFinished(BattleState state)
         {
-            if (_isReleased || state == null || !state.IsFinished || _gameFlow.CurrentState != GameState.Battle)
+            if (_isReleased || state == null || !state.IsFinished ||
+                _gameFlow.CurrentState != GameState.Battle ||
+                !ReferenceEquals(state, _battleFlow?.State))
             {
                 return;
             }
 
-            // 結果画面ではCPUの行動を停止する
-            if (_battleCpu != null)
+            if (_campaign != null && !_campaign.TryFinishBattle(state))
             {
-                _battleCpu.SetEnabled(false);
+                return;
             }
 
-            // 結果を設定してから画面を切り替える
-            if (_resultPresenter == null || !_resultPresenter.TrySetResult(state))
+            _battleCpu?.SetEnabled(false);
+            bool hasNext = _campaign != null &&
+                (_campaign.Phase == CampaignPhase.Reward || _campaign.Phase == CampaignPhase.Cleared);
+            string nextLabel = _campaign?.Phase == CampaignPhase.Cleared ? "連戦クリアへ" : "報酬を選ぶ";
+            if (_resultPresenter == null || !_resultPresenter.TrySetResult(state, nextLabel, hasNext))
             {
                 Debug.LogError("戦闘結果を設定できませんでした。", this);
                 return;
             }
 
-            if (!_gameFlow.TryShowResult())
-            {
-                Debug.LogError("結果画面へ遷移できませんでした。", this);
-            }
+            _gameFlow.TryShowResult();
         }
 
         /// <summary>
@@ -862,6 +949,13 @@ namespace TF.Composition
             _cpuMenuPresenter = null;
             _cpuDeckSelectPresenter?.Dispose();
             _cpuDeckSelectPresenter = null;
+            if (_campaignView != null)
+            {
+                _campaignView.RetirePromptChanged -= HandleCampaignRetirePrompt;
+            }
+            _campaignPresenter?.Dispose();
+            _campaignPresenter = null;
+            _campaign = null;
             _onlineMenuPresenter?.Dispose();
             _onlineMenuPresenter = null;
             _resultPresenter?.Dispose();
@@ -899,7 +993,7 @@ namespace TF.Composition
 
         private void SaveBattleSessionIfNeeded()
         {
-            if (_battleSessionService == null)
+            if (_battleSessionService == null || !_battleSessionService.HasUnsavedChanges)
             {
                 return;
             }

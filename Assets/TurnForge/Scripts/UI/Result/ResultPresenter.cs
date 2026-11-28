@@ -7,7 +7,7 @@ using TF.GameFlow;
 namespace TF.UI.Result
 {
     /// <summary>
-    /// 戦闘結果の表示と、再戦・タイトルへの遷移を接続
+    /// 戦闘結果の表示と、次画面への進行・タイトルへの遷移を接続
     /// </summary>
     public sealed class ResultPresenter : IDisposable
     {
@@ -24,12 +24,17 @@ namespace TF.UI.Result
         /// <summary>
         /// ローディングを経由して戦闘を開始する処理
         /// </summary>
-        private readonly Func<UniTask<bool>> _startBattleAsync;
+        private readonly Func<UniTask<bool>> _continueAsync;
 
         /// <summary>
         /// 勝敗表示の基準となるプレイヤーの陣営
         /// </summary>
         private readonly BattleSide _playerSide;
+
+        /// <summary>
+        /// 結果から連戦を終了してタイトルへ戻る処理
+        /// </summary>
+        private readonly Action _returnToTitle;
 
         /// <summary>
         /// イベントを購読しているか
@@ -42,7 +47,7 @@ namespace TF.UI.Result
         private bool _hasResult;
 
         /// <summary>
-        /// 再戦の開始処理が進行中か
+        /// 次画面への進行の開始処理が進行中か
         /// </summary>
         private bool _isStarting;
 
@@ -63,30 +68,36 @@ namespace TF.UI.Result
             _gameFlow.CurrentState == GameState.Result;
 
         /// <summary>
-        /// 表示・進行管理・再戦処理・プレイヤーの陣営を受け取る
+        /// 表示・進行管理・次画面への進行処理・プレイヤーの陣営を受け取る
         /// </summary>
         /// <param name="view">結果画面の操作受付と表示</param>
         /// <param name="gameFlow">ゲーム全体の進行管理</param>
-        /// <param name="startBattleAsync">再戦を開始する処理</param>
+        /// <param name="continueAsync">次画面への進行を開始する処理</param>
         /// <param name="playerSide">プレイヤーが操作する陣営</param>
+        /// <param name="returnToTitle">連戦を終了してタイトルへ戻る処理</param>
         public ResultPresenter (
             ResultView view,
             GameFlowController gameFlow,
-            Func<UniTask<bool>> startBattleAsync,
-            BattleSide playerSide)
+            Func<UniTask<bool>> continueAsync,
+            BattleSide playerSide,
+            Action returnToTitle)
         {
             _view = view;
             _gameFlow = gameFlow;
-            _startBattleAsync = startBattleAsync;
+            _continueAsync = continueAsync;
             _playerSide = playerSide;
+            _returnToTitle = returnToTitle;
         }
 
+        /// <summary>
+        /// 結果操作と画面遷移の通知を購読
+        /// </summary>
         public bool TryInitialize()
         {
             if (_isDisposed ||
                 _view == null ||
                 _gameFlow == null ||
-                _startBattleAsync == null)
+                _continueAsync == null || _returnToTitle == null)
             {
                 return false;
             }
@@ -101,7 +112,7 @@ namespace TF.UI.Result
                 return true;
             }
 
-            _view.RetryRequested += HandleRetryRequested;
+            _view.ContinueRequested += HandleContinueRequested;
             _view.ReturnToTitleRequested += HandleReturnToTitleRequested;
             _gameFlow.StateChanged += HandleStateChanged;
             _isInitialized = true;
@@ -113,7 +124,10 @@ namespace TF.UI.Result
         /// <summary>
         /// バトル終了時の勝敗とターン番号を画面に表示する
         /// </summary>
-        public bool TrySetResult(BattleState state)
+        /// <param name="state">決着した戦闘状態</param>
+        /// <param name="continueLabel">次へ進むボタンの表示文</param>
+        /// <param name="canContinue">報酬またはクリアへ進める場合はtrue</param>
+        public bool TrySetResult(BattleState state, string continueLabel, bool canContinue)
         {
             if (_isDisposed ||
                 _isInitialized == false ||
@@ -146,6 +160,7 @@ namespace TF.UI.Result
                 ? "引き分け" : state.Outcome == playerWin ? "勝利" : "敗北";
 
             _view.Render(resultMessage, state.TurnNumber);
+            _view.SetContinueAction(continueLabel, canContinue);
             _hasResult = true;
 
             RefreshInput();
@@ -153,9 +168,9 @@ namespace TF.UI.Result
         }
 
         /// <summary>
-        /// 結果画面からの再戦指示を受け付ける
+        /// 結果画面からの次画面への進行指示を受け付ける
         /// </summary>
-        private void HandleRetryRequested()
+        private void HandleContinueRequested()
         {
             if (!CanAcceptInput)
             {
@@ -170,16 +185,16 @@ namespace TF.UI.Result
         }
 
         /// <summary>
-        /// 再戦処理の完了後、現在の状態に合わせて入力を更新
+        /// 次画面への進行処理の完了後、現在の状態に合わせて入力を更新
         /// </summary>
         private async UniTaskVoid StartBattleAsync()
         {
             // 成功・失敗に伴う画面遷移は開始処理側が担当
-            await _startBattleAsync();
+            await _continueAsync();
 
             _isStarting = false;
 
-            if (_isDisposed)
+            if (_isDisposed || _view == null)
             {
                 return;
             }
@@ -197,7 +212,7 @@ namespace TF.UI.Result
                 return;
             }
 
-            _gameFlow.TryReturnToTitle();
+            _returnToTitle();
         }
 
         /// <summary>
@@ -223,7 +238,7 @@ namespace TF.UI.Result
         }
 
         /// <summary>
-        /// 結果設定済みで、再戦処理中でない場合だけ操作を許可
+        /// 結果設定済みで、次画面への進行処理中でない場合だけ操作を許可
         /// </summary>
         private void RefreshInput()
         {
@@ -241,16 +256,21 @@ namespace TF.UI.Result
             }
 
             _isDisposed = true;
-
-            if (_isInitialized)
+            if (!_isInitialized)
             {
-                _view.RetryRequested -= HandleRetryRequested;
-                _view.ReturnToTitleRequested -= HandleReturnToTitleRequested;
-                _gameFlow.StateChanged -= HandleStateChanged;
-                _isInitialized = false;
+                return;
+            }
 
+            _gameFlow.StateChanged -= HandleStateChanged;
+            if (_view != null)
+            {
+                _view.ContinueRequested -= HandleContinueRequested;
+                _view.ReturnToTitleRequested -= HandleReturnToTitleRequested;
                 _view.SetInputEnabled(false);
             }
+
+            _isInitialized = false;
         }
+
     }
 }

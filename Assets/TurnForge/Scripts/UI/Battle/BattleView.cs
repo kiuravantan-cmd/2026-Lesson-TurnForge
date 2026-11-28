@@ -65,6 +65,11 @@ namespace TF.UI.Battle
         [SerializeField] private Button _endTurnButton;
 
         /// <summary>
+        /// 戦闘画面から連戦を終了する選択項目
+        /// </summary>
+        [SerializeField] private Button _retireButton;
+
+        /// <summary>
         /// 手札の生成先
         /// </summary>
         [SerializeField] private Transform _handRoot;
@@ -193,6 +198,11 @@ namespace TF.UI.Battle
             }
 
             controls.AddRange(new[] { _confirmButton, _cancelButton, _keepButton, _endTurnButton });
+
+            if (_retireButton != null)
+            {
+                controls.Add(_retireButton);
+            }
 
             _selectionController.SetSelectables(controls);
             _selectionText.SetText(keep.HasValue ? "持ち越すカードを1枚指定中" : "持ち越しなし");

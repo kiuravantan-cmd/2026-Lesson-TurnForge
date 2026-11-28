@@ -20,7 +20,7 @@ namespace TF.UI.CpuMenu
         /// <summary>
         /// プリセット名の表示
         /// </summary>
-        [SerializeField] private TMP_Text _label;
+        [SerializeField] private TextMeshProUGUI _label;
 
         /// <summary>
         /// この項目が表すプリセットID
