@@ -70,6 +70,11 @@ namespace TF.UI.Battle
         [SerializeField] private Button _retireButton;
 
         /// <summary>
+        /// 保存してタイトルへ戻る選択項目
+        /// </summary>
+        [SerializeField] private Button _saveAndExitButton;
+
+        /// <summary>
         /// 手札の生成先
         /// </summary>
         [SerializeField] private Transform _handRoot;
@@ -204,10 +209,30 @@ namespace TF.UI.Battle
                 controls.Add(_retireButton);
             }
 
+            if (_saveAndExitButton != null)
+            {
+                controls.Add(_saveAndExitButton);
+            }
             _selectionController.SetSelectables(controls);
             _selectionText.SetText(keep.HasValue ? "持ち越すカードを1枚指定中" : "持ち越しなし");
 
             RefreshControls();
+        }
+
+        /// <summary>
+        /// 復元した手札へフォーカスを合わせる
+        /// </summary>
+        /// <param name="index">選択した手札位置。未選択は-1</param>
+        public void FocusCard(int index)
+        {
+            if (index >= 0 && index < _items.Count)
+            {
+                _items[index].Button.Select();
+            }
+            else
+            {
+                _endTurnButton.Select();
+            }
         }
 
         /// <summary>

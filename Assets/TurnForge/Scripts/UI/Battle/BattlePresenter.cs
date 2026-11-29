@@ -96,6 +96,52 @@ namespace TF.UI.Battle
             : _flow.State.SecondCombatant;
 
         /// <summary>
+        /// 演出中でなく、自分の操作を待っているか
+        /// </summary>
+        public bool CanSave => CanInput && !_flow.State.IsFinished;
+
+        /// <summary>
+        /// 選択した手札位置。未選択は-1
+        /// </summary>
+        public int SelectedIndex => _selected ?? -1;
+
+        /// <summary>
+        /// 持ち越す手札位置。指定なしは-1
+        /// </summary>
+        public int KeepIndex => _keep ?? -1;
+
+        /// <summary>
+        /// 再開時の選択と持ち越し指定を手札へ戻す
+        /// </summary>
+        /// <param name="selectedIndex">選択した位置。未選択は-1</param>
+        /// <param name="keepIndex">持ち越す位置。指定なしは-1</param>
+        public bool TryRestoreSelection(int selectedIndex, int keepIndex)
+        {
+            if (!CanSave || selectedIndex < -1 || selectedIndex >= Own.Hand.Count ||
+                keepIndex < -1 || keepIndex >= Own.Hand.Count || (_flow.State.IsFinalRound && keepIndex != -1))
+            {
+                return false;
+            }
+
+            _selected = selectedIndex < 0 ? null : (int?)selectedIndex;
+            _keep = keepIndex < 0 ? null : (int?)keepIndex;
+            _selectedId = selectedIndex < 0 ? 0 : Own.Hand[selectedIndex];
+            Refresh();
+            return true;
+        }
+
+        /// <summary>
+        /// 表示後の自動選択で復元した選択が変わらないようにする
+        /// </summary>
+        public void FocusSelection()
+        {
+            if (CanSave)
+            {
+                _view.FocusCard(SelectedIndex);
+            }
+        }
+
+        /// <summary>
         /// 画面と開始済みのカード戦を受け取る
         /// </summary>
         /// <param name="view">戦闘画面の操作受付と表示</param>

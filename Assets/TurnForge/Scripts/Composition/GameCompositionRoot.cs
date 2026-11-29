@@ -30,7 +30,7 @@ namespace TF.Composition
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(GameLoopRunner))]
-    public class GameCompositionRoot : MonoBehaviour
+    public partial class GameCompositionRoot : MonoBehaviour
     {
         /// <summary>
         /// 更新登録を解除するためのハンドル
@@ -199,9 +199,6 @@ namespace TF.Composition
         /// </summary>
         private BattleRecordService _battleRecordService;
 
-        private BattleSessionService _battleSessionService;
-        private ulong _activeFirstCombatantId;
-        private ulong _activeSecondCombatantId;
 
         /// <summary>
         /// 現在のゲーム全体の状態
@@ -211,7 +208,7 @@ namespace TF.Composition
         /// <summary>
         /// 途中のバトルから再開できるか
         /// </summary>
-        public bool CanResumeBattle => false; // カード戦の保存・復元は第4節で接続する。
+        public bool CanResumeBattle => _campaignSession != null && _campaignSession.HasResumeData;
 
         private void Awake()
         {
@@ -395,6 +392,7 @@ namespace TF.Composition
             }
 
             _campaignView.RetirePromptChanged += HandleCampaignRetirePrompt;
+            InitializeCampaignSaveUI();
 
             if (_resultView == null)
             {
@@ -495,11 +493,6 @@ namespace TF.Composition
                 return;
             }
 
-            if (!TryInitializeBattleSession()) {
-                _gameFlow.TryFailStartup();
-                return;
-            }
-
             // マスタ読み込みと戦闘作成の結果
             bool succeeded = await LoadMasterDataAsync();
             
@@ -516,6 +509,12 @@ namespace TF.Composition
                 return;
             }
             
+            if (!TryInitializeBattleSession())
+            {
+                _gameFlow.TryFailStartup();
+                return;
+            }
+
             _gameFlow.TryCompleteStartup();
         }
         
@@ -571,19 +570,21 @@ namespace TF.Composition
         /// </summary>
         private bool TryComposeBattle(bool resumeSaveBattle)
         {
-            // カード戦の保存・復元は第4節で接続する。
-            if (resumeSaveBattle)
-            {
-                return false;
-            }
-
             if (_campaign == null)
             {
                 return false;
             }
 
             DeckValidator decks = _campaign.Decks;
-            if (!_campaign.TryCreateBattle(out BattleFlowController flow, out string error))
+            BattleFlowController flow;
+            if (resumeSaveBattle && _resumeBattleState != null)
+            {
+                if (!BattleFlowController.TryResumeCardBattle(decks, _resumeBattleState, out flow))
+                {
+                    return false;
+                }
+            }
+            else if (!_campaign.TryCreateBattle(out flow, out string error))
             {
                 Debug.LogError(error, this);
                 return false;
@@ -598,6 +599,15 @@ namespace TF.Composition
                 Debug.LogError("カード戦の画面を初期化できませんでした。", this);
                 return false;
             }
+
+            if (resumeSaveBattle && _resumeBattleState != null &&
+                !_battlePresenter.TryRestoreSelection(_resumeSelectedIndex, _resumeKeepIndex))
+            {
+                return false;
+            }
+
+            _resumeBattleState = null;
+            _battleFlow.StateChanged += HandleCampaignBattleStateChanged;
 
             _battleCpu = new BattleCpuController(flow, decks, BattleSide.Second,
                 _battlePresenter.TryPlayCardAsync, _battlePresenter.TryEndTurn);
@@ -626,6 +636,12 @@ namespace TF.Composition
                 out CpuCampaign campaign, out string error))
             {
                 Debug.LogError(error, this);
+                return UniTask.FromResult(false);
+            }
+
+            if (_campaignSession == null || !_campaignSession.TrySave(campaign, null))
+            {
+                ReportCampaignSaveFailure();
                 return UniTask.FromResult(false);
             }
 
@@ -682,6 +698,12 @@ namespace TF.Composition
                 return UniTask.FromResult(false);
             }
 
+            if (!TrySaveCampaignProgress())
+            {
+                ReportCampaignSaveFailure();
+                return UniTask.FromResult(false);
+            }
+
             return TryBattleAsync(false);
         }
 
@@ -716,6 +738,12 @@ namespace TF.Composition
                 return;
             }
 
+            if (_campaignSession != null && !_campaignSession.TryFinish())
+            {
+                ReportCampaignSaveFailure();
+                return;
+            }
+
             _campaign?.End();
             _campaign = null;
             ReleaseBattle();
@@ -728,11 +756,6 @@ namespace TF.Composition
             {
                 _gameFlow.TryReturnToTitle();
             }
-        }
-
-        public UniTask<bool> TryResumeBattleAsync()
-        {
-            return TryBattleAsync(true);
         }
 
         /// <summary>
@@ -751,6 +774,7 @@ namespace TF.Composition
                 case GameState.Title:
                 case GameState.Result:
                 case GameState.CpuDeckSelect:
+                case GameState.CpuMenu:
                 case GameState.CampaignReward:
                     break;
 
@@ -764,7 +788,7 @@ namespace TF.Composition
             }
 
             if (resumeSaveBattle &&
-                (CurrentState != GameState.Title || !CanResumeBattle))
+                (CurrentState != GameState.CpuMenu || !CanResumeBattle))
             {
                 return false;
             }
@@ -777,6 +801,7 @@ namespace TF.Composition
             if (!_battleLoading.ReleasePreparatedResources())
             {
                 _isStartingBattle = false;
+                RefreshCampaignSaveInput();
                 return false;
             }
 
@@ -786,6 +811,7 @@ namespace TF.Composition
             if (_isReleased || !isPrepared)
             {
                 _isStartingBattle = false;
+                RefreshCampaignSaveInput();
                 return false;
             }
 
@@ -794,6 +820,7 @@ namespace TF.Composition
                 ReleaseBattle();
                 _battleLoading.CancelPreparation();
                 _isStartingBattle = false;
+                RefreshCampaignSaveInput();
                 return false;
             }
 
@@ -802,15 +829,19 @@ namespace TF.Composition
                 ReleaseBattle();
                 _battleLoading.CancelPreparation();
                 _isStartingBattle = false;
+                RefreshCampaignSaveInput();
                 return false;
             }
 
+            _isStartingBattle = false;
+            if (resumeSaveBattle && _campaignSession.CurrentData.Point == CpuCampaignSavePoint.Battle)
+            {
+                _battlePresenter.FocusSelection();
+            }
             HandlePlayerTurnReady(_battleFlow.State);
 
             // 戦闘画面への遷移後に、CPUの行動を許可する
             _battleCpu.SetEnabled(true);
-
-            _isStartingBattle = false;
             return true;
         }
         
@@ -832,6 +863,11 @@ namespace TF.Composition
         /// </summary>
         private void ReleaseBattle()
         {
+            if (_battleFlow != null)
+            {
+                _battleFlow.StateChanged -= HandleCampaignBattleStateChanged;
+            }
+
             // CPUの更新登録を先に解除
             _cpuRegistration?.Dispose();
             _cpuRegistration = null;
@@ -892,6 +928,7 @@ namespace TF.Composition
             }
 
             _gameFlow.TryShowResult();
+            SaveCampaignResult();
         }
 
         /// <summary>
@@ -953,6 +990,7 @@ namespace TF.Composition
             {
                 _campaignView.RetirePromptChanged -= HandleCampaignRetirePrompt;
             }
+            ReleaseCampaignSaveUI();
             _campaignPresenter?.Dispose();
             _campaignPresenter = null;
             _campaign = null;
@@ -974,66 +1012,5 @@ namespace TF.Composition
             Release();
         }
 
-        private bool TryInitializeBattleSession()
-        {
-            string dirPath = Path.Combine(Application.persistentDataPath, "Save");
-            ISaveStorage storage = new JsonFileSaveStorage(dirPath);
-            _battleSessionService = new BattleSessionService(storage);
-            if (!_battleSessionService.TryLoad())
-            {
-                Debug.LogError("途中のバトルを読み込めませんでした。");
-                return false;
-            }
-
-            Debug.Log(_battleSessionService.HasResumeData
-                ? "途中のバトルがあります。"
-                : "新しいバトルで開始します。");
-            return true;
-        }
-
-        private void SaveBattleSessionIfNeeded()
-        {
-            if (_battleSessionService == null || !_battleSessionService.HasUnsavedChanges)
-            {
-                return;
-            }
-
-            bool saved = _battleSessionService.TrySave();
-            if (!saved)
-            {
-                Debug.LogWarning("途中のバトルを保存できませんでした。");
-            }
-        }
-
-        private void HandlePlayerTurnReady(BattleState state)
-        {
-            if (_isReleased || CurrentState != GameState.Battle)
-            {
-                return;
-            }
-
-            if (_battleSessionService == null) {
-                return;
-            }
-
-            if (_battleFlow == null || !_battleFlow.CanAcceptInput) {
-                return;
-            }
-
-            if (state == null || state.IsCardBattle || state.IsFinished || state.ActionSide != BattleSide.First) {
-                return;
-            }
-
-            if (!ReferenceEquals(state, _battleFlow?.State)) {
-                return;
-            }
-
-            bool captured = _battleSessionService.TryCapture(state, _activeFirstCombatantId, _activeSecondCombatantId);
-            Debug.Log($"[Save_3 写し取り]成功={captured}");
-
-            if (captured) {
-                SaveBattleSessionIfNeeded();
-            }
-        }
     }   
 }

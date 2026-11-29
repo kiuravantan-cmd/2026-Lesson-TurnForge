@@ -114,6 +114,12 @@ namespace TF.Battle.Campaign
         }
 
         /// <summary>
+        /// 対戦相手のプリセットIDの順番
+        /// </summary>
+        public IReadOnlyList<ulong> EnemyPresetIds =>
+            _enemies.ConvertAll(enemy => { return enemy.Id; }).AsReadOnly();
+
+        /// <summary>
         /// 現在の敵プリセット名
         /// </summary>
         public string EnemyName
@@ -322,6 +328,65 @@ namespace TF.Battle.Campaign
             FightIndex++;
             _rewards.Clear();
             Phase = CampaignPhase.Battle;
+            return true;
+        }
+
+        /// <summary>
+        /// 確認済みのデッキ・進捗・提示済み報酬を復元
+        /// </summary>
+        /// <param name="fightIndex">保存した試合位置</param>
+        /// <param name="phase">戦闘または報酬選択の段階</param>
+        /// <param name="deck">報酬交換を反映したデッキ</param>
+        /// <param name="rewards">提示済みの報酬候補</param>
+        public bool TryRestoreProgress(int fightIndex, CampaignPhase phase, int[] deck, int[] rewards)
+        {
+            if (fightIndex < 0 || fightIndex >= _enemies.Count ||
+                (phase != CampaignPhase.Battle && phase != CampaignPhase.Reward) ||
+                (phase == CampaignPhase.Reward && fightIndex == _enemies.Count - 1) ||
+                rewards == null || rewards.Length > 3 ||
+                (phase == CampaignPhase.Battle && rewards.Length != 0) ||
+                !_decks.TryValidate(deck, out _))
+            {
+                return false;
+            }
+
+            var unique = new HashSet<int>();
+            int[] candidate = (int[])deck.Clone();
+            foreach (int id in rewards)
+            {
+                if (!unique.Add(id) || !_rewardPool.Contains(id))
+                {
+                    return false;
+                }
+
+                bool canExchange = false;
+                for (int index = 0; index < candidate.Length; index++)
+                {
+                    int oldId = candidate[index];
+                    if (oldId == id)
+                    {
+                        continue;
+                    }
+                    candidate[index] = id;
+                    canExchange = _decks.TryValidate(candidate, out _);
+                    candidate[index] = oldId;
+                    if (canExchange)
+                    {
+                        break;
+                    }
+                }
+                if (!canExchange)
+                {
+                    return false;
+                }
+            }
+
+            _playerDeck.Clear();
+            _playerDeck.AddRange(deck);
+            _rewards.Clear();
+            _rewards.AddRange(rewards);
+            FightIndex = fightIndex;
+            Phase = phase;
             return true;
         }
 

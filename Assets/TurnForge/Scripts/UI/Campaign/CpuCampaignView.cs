@@ -104,6 +104,60 @@ namespace TF.UI.Campaign
         [SerializeField] private UiSelectionController[] _blockedSelections;
 
         /// <summary>
+        /// 戦闘・報酬画面の保存して終了するボタン
+        /// </summary>
+        [SerializeField] private UiButton[] _saveButtons = new UiButton[0];
+
+        /// <summary>
+        /// 保存に失敗した理由の案内
+        /// </summary>
+        [SerializeField] private TextMeshProUGUI _saveStatusText;
+
+        /// <summary>
+        /// 現在の区切りで保存できるか
+        /// </summary>
+        private bool _saveAvailable;
+
+        /// <summary>
+        /// 保存してタイトルへ戻る要求
+        /// </summary>
+        public event UnityAction SaveRequested;
+
+        /// <summary>
+        /// 演出・CPU行動中以外で保存を受け付ける
+        /// </summary>
+        /// <param name="available">現在の状態を保存できる場合はtrue</param>
+        public void SetSaveAvailable(bool available)
+        {
+            _saveAvailable = available;
+            RefreshInput();
+        }
+
+        /// <summary>
+        /// 保存失敗の案内を表示し、空文字なら非表示にする
+        /// </summary>
+        /// <param name="message">画面へ表示する案内</param>
+        public void ShowSaveMessage(string message)
+        {
+            if (_saveStatusText != null)
+            {
+                _saveStatusText.SetText(message ?? string.Empty);
+                _saveStatusText.gameObject.SetActive(!string.IsNullOrEmpty(message));
+            }
+        }
+
+        /// <summary>
+        /// 保存できる区切りだけ保存して終了する要求を通知
+        /// </summary>
+        private void HandleSave()
+        {
+            if (_saveAvailable && _retireInput && !_isConfirming)
+            {
+                SaveRequested?.Invoke();
+            }
+        }
+
+        /// <summary>
         /// 生成済みの報酬項目
         /// </summary>
         private readonly List<CampaignChoiceItemView> _rewardItems = new List<CampaignChoiceItemView>();
@@ -188,6 +242,13 @@ namespace TF.UI.Campaign
         /// </summary>
         private void OnEnable()
         {
+            foreach (UiButton button in _saveButtons)
+            {
+                if (button != null)
+                {
+                    button.onClick.AddListener(HandleSave);
+                }
+            }
             _exchangeButton.onClick.AddListener(HandleExchange);
             _skipButton.onClick.AddListener(HandleSkip);
             _clearReturnButton.onClick.AddListener(HandleClearReturn);
@@ -206,6 +267,13 @@ namespace TF.UI.Campaign
         /// </summary>
         private void OnDisable()
         {
+            foreach (UiButton button in _saveButtons)
+            {
+                if (button != null)
+                {
+                    button.onClick.RemoveListener(HandleSave);
+                }
+            }
             if (_exchangeButton != null)
             {
                 _exchangeButton.onClick.RemoveListener(HandleExchange);
@@ -292,6 +360,7 @@ namespace TF.UI.Campaign
             choices.Add(_exchangeButton);
             choices.Add(_skipButton);
             choices.Add(_retireButtons[1]);
+            choices.Add(_saveButtons[1]);
             _rewardSelection.SetSelectables(choices);
             _exchangeLabel.SetText(committed ? "次の戦闘を再試行" : "交換して次へ");
             _skipButton.gameObject.SetActive(!committed);
@@ -344,6 +413,13 @@ namespace TF.UI.Campaign
         /// </summary>
         private void RefreshInput()
         {
+            foreach (UiButton button in _saveButtons)
+            {
+                if (button != null)
+                {
+                    button.interactable = _saveAvailable && _retireInput && !_isConfirming;
+                }
+            }
             bool reward = _rewardInput && !_isConfirming;
             foreach (CampaignChoiceItemView item in _rewardItems)
             {
