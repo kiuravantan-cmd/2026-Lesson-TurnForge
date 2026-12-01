@@ -1,4 +1,4 @@
-using Cysharp.Threading.Tasks;
+﻿using Cysharp.Threading.Tasks;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -490,7 +490,7 @@ namespace TF.Composition
             }
 
             // CPUは通常攻撃を選択
-            IBattleCommandSelector selector = new AttackOnlyCommandSelector();
+            IBattleCommandSelector selector = new AttackOnlyCommandSelector(rules);
 
             // プレイヤーと共通の行動実行・演出処理へ接続する
             _battleCpu = new BattleCpuController(
@@ -779,7 +779,7 @@ namespace TF.Composition
             // CPUの番や戦闘終了後の指示は、本体のルールで受け付けない。
             var request = new TF.Battle.Commands.BattleActionRequest(
                 BattleSide.First, _battleModel.CurrentState.TurnNumber,
-                TF.Battle.Commands.BattleCommand.Attack);
+                TF.Battle.Commands.BattleCommand.Combo);
             _battlePresenter.TryExecuteAsync(request).Forget();
         }
 

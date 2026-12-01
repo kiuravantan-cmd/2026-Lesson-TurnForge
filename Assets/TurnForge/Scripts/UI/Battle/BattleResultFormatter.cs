@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using TF.Battle.Commands;
 using TF.Battle.Models;
 
@@ -66,16 +66,16 @@ namespace TF.UI.Battle
 
             switch (result.Request.Command)
             {
-                case BattleCommand.Attack:
-                    message.Append($"{actorName}の攻撃！");
+                case BattleCommand.Combo:
+                    message.Append($"{actorName}の連撃！");
                     break;
 
-                case BattleCommand.Guard:
-                    message.Append($"{actorName}は防御した。");
+                case BattleCommand.Counter:
+                    message.Append($"{actorName}はカウンターを構えた。攻撃を受ければ反撃！");
                     break;
 
-                case BattleCommand.Charge:
-                    message.Append($"{actorName}はチャージした。");
+                case BattleCommand.Break:
+                    message.Append($"{actorName}の崩し！");
                     break;
 
                 case BattleCommand.Special:
@@ -95,13 +95,32 @@ namespace TF.UI.Battle
 
             switch (result.Request.Command)
             {
-                case BattleCommand.Attack:
+                case BattleCommand.Combo:
+                case BattleCommand.Break:
                 case BattleCommand.Special:
-                    message.Append($"\n{targetName}のHPが{lostHp}減少。");
+                    message.Append($"\n{targetName}に{lostHp}ダメージ！");
+                    if (result.Request.Command == BattleCommand.Break)
+                    {
+                        message.Append(previousTarget.IsGuarding ? " 構えを破った！" : " 次の一撃への隙を作った！");
+                    }
+                    else if (previousTarget.IsExposed)
+                    {
+                        message.Append(" 崩れを突いて威力上昇！");
+                    }
+                    if (previousTarget.IsGuarding && result.Request.Command != BattleCommand.Break)
+                    {
+                        message.Append(" 構えで軽減！");
+                    }
                     break;
 
                 default:
                     break;
+            }
+
+            int counterDamage = previousActor.Hp - nextActor.Hp;
+            if (counterDamage > 0)
+            {
+                message.Append($"\n{targetName}の反撃！ {actorName}に{counterDamage}ダメージ。");
             }
 
             // 消費と回復を適用した後の、実際のエネルギー増減
@@ -115,7 +134,13 @@ namespace TF.UI.Battle
                 message.Append($"\n{actorName}のエネルギーが{-energyChange}減少。");
             }
 
-            int hpHeal = nextActor.Hp - previousTarget.Hp;
+            int counterEnergy = nextTarget.Energy - previousTarget.Energy;
+            if (counterEnergy > 0)
+            {
+                message.Append($" {targetName}のエネルギー+{counterEnergy}。");
+            }
+
+            int hpHeal = nextActor.Hp - previousActor.Hp;
             if (hpHeal > 0) {
                 message.Append($"\n{actorName}の体力が{hpHeal}回復。");
             }

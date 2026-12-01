@@ -44,6 +44,30 @@ namespace TF.MasterData
         public int EnergyGain { get; private set; }
 
         /// <summary>
+        /// 1回の行動で与える攻撃回数。
+        /// </summary>
+        [field: SerializeField]
+        public int HitCount { get; private set; } = 1;
+
+        /// <summary>
+        /// カウンター成功時の反撃ダメージ。
+        /// </summary>
+        [field: SerializeField]
+        public int CounterDamage { get; private set; }
+
+        /// <summary>
+        /// カウンターの構えを崩したときの追加ダメージ。
+        /// </summary>
+        [field: SerializeField]
+        public int BreakBonusDamage { get; private set; }
+
+        /// <summary>
+        /// 崩された相手へ与える次の一撃の倍率。150なら1.5倍。
+        /// </summary>
+        [field: SerializeField]
+        public int ExposedDamagePercent { get; private set; } = 100;
+
+        /// <summary>
         /// 防御中の被ダメージを割る値。1で軽減なし、2で半減
         /// </summary>
         [field: SerializeField]
