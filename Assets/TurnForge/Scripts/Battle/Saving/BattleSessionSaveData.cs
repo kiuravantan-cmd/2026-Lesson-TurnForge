@@ -1,5 +1,6 @@
 ﻿using System;
 using TF.Battle.Models;
+using TF.Battle.Commands;
 using UnityEngine;
 
 namespace TF.Battle.Saving
@@ -59,6 +60,41 @@ namespace TF.Battle.Saving
         /// 2人目の防御状態
         /// </summary>
         [SerializeField] private bool _secondIsGuarding;
+
+        /// <summary>
+        /// 1人目の崩れ状態。
+        /// </summary>
+        [SerializeField] private bool _firstIsExposed;
+
+        /// <summary>
+        /// 2人目の崩れ状態。
+        /// </summary>
+        [SerializeField] private bool _secondIsExposed;
+
+        /// <summary>
+        /// 行動履歴を含む保存か。旧データではfalseになる。
+        /// </summary>
+        [SerializeField] private bool _hasActionHistory;
+
+        /// <summary>
+        /// 1人目の構えへの警戒度。
+        /// </summary>
+        [SerializeField] private int _firstCounterTendency;
+
+        /// <summary>
+        /// 2人目の構えへの警戒度。
+        /// </summary>
+        [SerializeField] private int _secondCounterTendency;
+
+        /// <summary>
+        /// 1人目の前の技。-1は未選択。
+        /// </summary>
+        [SerializeField] private int _firstLastCommand = -1;
+
+        /// <summary>
+        /// 2人目の前の技。-1は未選択。
+        /// </summary>
+        [SerializeField] private int _secondLastCommand = -1;
 
         /// <summary>
         /// 現在の番
@@ -121,6 +157,38 @@ namespace TF.Battle.Saving
         public bool SecondIsGuarding => _secondIsGuarding;
 
         /// <summary>
+        /// 1人目の崩れ状態。
+        /// </summary>
+        public bool FirstIsExposed => _firstIsExposed;
+
+        /// <summary>
+        /// 2人目の崩れ状態。
+        /// </summary>
+        public bool SecondIsExposed => _secondIsExposed;
+
+        /// <summary>
+        /// 1人目の構えへの警戒度。旧データは0として扱う。
+        /// </summary>
+        public int FirstCounterTendency => _hasActionHistory ? _firstCounterTendency : 0;
+
+        /// <summary>
+        /// 2人目の構えへの警戒度。旧データは0として扱う。
+        /// </summary>
+        public int SecondCounterTendency => _hasActionHistory ? _secondCounterTendency : 0;
+
+        /// <summary>
+        /// 1人目の前の技。旧データと未選択はnullとして扱う。
+        /// </summary>
+        public BattleCommand? FirstLastCommand => !_hasActionHistory || _firstLastCommand == -1
+            ? null : (BattleCommand?)_firstLastCommand;
+
+        /// <summary>
+        /// 2人目の前の技。旧データと未選択はnullとして扱う。
+        /// </summary>
+        public BattleCommand? SecondLastCommand => !_hasActionHistory || _secondLastCommand == -1
+            ? null : (BattleCommand?)_secondLastCommand;
+
+        /// <summary>
         /// 現在の番
         /// </summary>
         public BattleSide ActionSide => _actionSide;
@@ -138,6 +206,9 @@ namespace TF.Battle.Saving
         /// <summary>
         /// 確定した状態とマスタIDを保存用に写す
         /// </summary>
+        /// <param name="state">保存する戦闘状態</param>
+        /// <param name="firstCombatantId">1人目のマスタID</param>
+        /// <param name="secondCombatantId">2人目のマスタID</param>
         public BattleSessionSaveData(BattleState state, ulong firstCombatantId, ulong secondCombatantId)
         {
             _version = CurrentVersion;
@@ -149,6 +220,15 @@ namespace TF.Battle.Saving
             _secondEnergy = state.SecondCombatant.Energy;
             _firstIsGuarding = state.FirstCombatant.IsGuarding;
             _secondIsGuarding = state.SecondCombatant.IsGuarding;
+            _firstIsExposed = state.FirstCombatant.IsExposed;
+            _secondIsExposed = state.SecondCombatant.IsExposed;
+            _hasActionHistory = true;
+            _firstCounterTendency = state.FirstCombatant.CounterTendency;
+            _secondCounterTendency = state.SecondCombatant.CounterTendency;
+            _firstLastCommand = state.FirstCombatant.LastCommand.HasValue
+                ? (int)state.FirstCombatant.LastCommand.Value : -1;
+            _secondLastCommand = state.SecondCombatant.LastCommand.HasValue
+                ? (int)state.SecondCombatant.LastCommand.Value : -1;
             _actionSide = state.ActionSide;
             _turnNumber = state.TurnNumber;
             _isFinished = state.IsFinished;

@@ -1,4 +1,5 @@
-﻿using TF.Battle.Models;
+﻿using TF.Battle.Commands;
+using TF.Battle.Models;
 using TF.Infrastructure.Saving;
 
 namespace TF.Battle.Saving
@@ -89,6 +90,10 @@ namespace TF.Battle.Saving
         /// <summary>
         /// マスタ由来の初期状態へ、保存した可変値を戻す
         /// </summary>
+        /// <param name="initialState">マスタから作成した初期状態</param>
+        /// <param name="firstId">1人目のマスタID</param>
+        /// <param name="secondId">2人目のマスタID</param>
+        /// <param name="state">復元した戦闘状態</param>
         public bool TryRestore(BattleState initialState, ulong firstId, ulong secondId, out BattleState state)
         {
             state = null;
@@ -115,10 +120,16 @@ namespace TF.Battle.Saving
             }
 
             state = new BattleState(
-                new CombatantState(BattleSide.First, CurrentData.FirstHp, first.MaxHp,
-                CurrentData.FirstEnergy, first.MaxEnergy, CurrentData.FirstIsGuarding),
-                new CombatantState(BattleSide.Second, CurrentData.SecondHp, second.MaxHp,
-                CurrentData.SecondEnergy, second.MaxEnergy, CurrentData.SecondIsGuarding),
+                new CombatantState(
+                    BattleSide.First, CurrentData.FirstHp, first.MaxHp,
+                    CurrentData.FirstEnergy, first.MaxEnergy, CurrentData.FirstIsGuarding,
+                    CurrentData.FirstIsExposed, CurrentData.FirstCounterTendency,
+                    CurrentData.FirstLastCommand),
+                new CombatantState(
+                    BattleSide.Second, CurrentData.SecondHp, second.MaxHp,
+                    CurrentData.SecondEnergy, second.MaxEnergy, CurrentData.SecondIsGuarding,
+                    CurrentData.SecondIsExposed, CurrentData.SecondCounterTendency,
+                    CurrentData.SecondLastCommand),
                 CurrentData.ActionSide, CurrentData.TurnNumber, CurrentData.IsFinished);
 
             return true;
@@ -171,12 +182,19 @@ namespace TF.Battle.Saving
         /// <summary>
         /// 対応形式と保存可能な区切りの値か調べる
         /// </summary>
+        /// <param name="data">確認する保存データ</param>
         private static bool IsValidData(BattleSessionSaveData data)
         {
             if (data == null || data.Version != BattleSessionSaveData.CurrentVersion
                 || data.FirstCombatantId == 0 || data.SecondCombatantId == 0
                 || data.FirstHp < 0 || data.SecondHp < 0
                 || data.FirstEnergy < 0 || data.SecondEnergy < 0
+                || data.FirstCounterTendency < 0 || data.FirstCounterTendency > 3
+                || data.SecondCounterTendency < 0 || data.SecondCounterTendency > 3
+                || (data.FirstLastCommand.HasValue
+                    && !System.Enum.IsDefined(typeof(BattleCommand), data.FirstLastCommand.Value))
+                || (data.SecondLastCommand.HasValue
+                    && !System.Enum.IsDefined(typeof(BattleCommand), data.SecondLastCommand.Value))
                 || data.TurnNumber < 1 || (!data.IsFinished && data.TurnNumber == int.MaxValue)
                 || (data.ActionSide != BattleSide.First && data.ActionSide != BattleSide.Second))
             {
