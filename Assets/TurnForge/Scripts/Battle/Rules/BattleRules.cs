@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using TF.Battle.Commands;
 using TF.Battle.Models;
@@ -81,6 +81,9 @@ namespace TF.Battle.Rules
         /// 行動を処理
         /// 無効な場合はfalseを返し、結果を作成しない
         /// </summary>
+        /// <param name="currentState">行動前の戦闘状態</param>
+        /// <param name="request">実行する指示</param>
+        /// <param name="result">行動が成立した結果</param>
         public bool TryExecute(BattleState currentState, BattleActionRequest request, out BattleResult result)
         {
             result = null;
@@ -107,6 +110,15 @@ namespace TF.Battle.Rules
                 default:
                     return false;
             }
+
+            // 成立する行動の結果へ履歴を記録する。元の状態は変更しない。
+            // Guardは、後続の段階でカウンターへ変更する既存の構えコマンド。
+            nextActor = CopyCombatant(
+                nextActor, nextActor.Hp, nextActor.Energy, nextActor.IsGuarding,
+                counterTendency: request.Command == BattleCommand.Guard
+                    ? Math.Min(3, actor.CounterTendency + 2)
+                    : Math.Max(0, actor.CounterTendency - 1),
+                lastCommand: request.Command);
 
             bool isFinished = nextTarget.IsDefeated;
 
@@ -204,6 +216,8 @@ namespace TF.Battle.Rules
         /// <summary>
         /// 戦闘に使えるキャラクターの状態か判定
         /// </summary>
+        /// <param name="combatant">確認するキャラクター</param>
+        /// <param name="expectedSide">想定する陣営</param>
         private static bool IsValidCombatant(CombatantState combatant, BattleSide expectedSide)
         {
             return combatant != null
@@ -211,6 +225,10 @@ namespace TF.Battle.Rules
                    && combatant.MaxHp > 0
                    && combatant.Hp > 0
                    && combatant.Hp <= combatant.MaxHp
+                   && combatant.CounterTendency >= 0
+                   && combatant.CounterTendency <= 3
+                   && (!combatant.LastCommand.HasValue
+                       || Enum.IsDefined(typeof(BattleCommand), combatant.LastCommand.Value))
                    && combatant.MaxEnergy >= 0
                    && combatant.Energy >= 0
                    && combatant.Energy <= combatant.MaxEnergy;
@@ -258,9 +276,27 @@ namespace TF.Battle.Rules
         /// <summary>
         /// キャラクターを区別する値と最大値を引き継ぎ、指定された値で状態を作成
         /// </summary>
-        private static CombatantState CopyCombatant(CombatantState source, int hp, int energy, bool isGuarding)
+        /// <param name="source">最大値と省略した状態を引き継ぐ元</param>
+        /// <param name="hp">変更後のHP</param>
+        /// <param name="energy">変更後のエネルギー</param>
+        /// <param name="isGuarding">変更後の構え状態</param>
+        /// <param name="isExposed">崩れの変更値。省略時は元の値を保つ</param>
+        /// <param name="counterTendency">警戒度の変更値。省略時は元の値を保つ</param>
+        /// <param name="lastCommand">前の技の変更値。省略時は元の値を保つ</param>
+        private static CombatantState CopyCombatant(
+            CombatantState source,
+            int hp,
+            int energy,
+            bool isGuarding,
+            bool? isExposed = null,
+            int? counterTendency = null,
+            BattleCommand? lastCommand = null)
         {
-            return new CombatantState(source.Side, hp, source.MaxHp, energy, source.MaxEnergy, isGuarding);
+            return new CombatantState(
+                source.Side, hp, source.MaxHp, energy, source.MaxEnergy, isGuarding,
+                isExposed ?? source.IsExposed,
+                counterTendency ?? source.CounterTendency,
+                lastCommand ?? source.LastCommand);
         }
     }
 }
