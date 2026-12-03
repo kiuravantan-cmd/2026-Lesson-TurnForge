@@ -317,6 +317,10 @@ _rulesはこれまでの計算担当、initialStateは初期値または第3回�
 
 今回の`BattleState`は値を書き換えず、新しいオブジェクトへ置き換えます。HPが同じでもターンが違う新しい`BattleState`なら通知されます。`ReactiveProperty`<`BattleState`>が、内部のHPまで自動で見比べてくれるわけではありません。
 
+> **【以前のコメントも変更する】**
+>
+> `BattleModel.TryExecute`に、第1回の「ActionResolvedを通知する」というコメントが残っていたら削除してください。この章ではイベントを削除し、`_currentState.Value`の更新で通知する形へ変更しています。末尾に残る第4回のTODOと到達しない`return false;`も削除します。ルール呼び出しに失敗した場合の`return false;`は残してください。
+
 ### 2.5 Modelの通知元を終了する
 
 Modelを使わなくなった後も通知元を残す必要はありません。`Dispose`を追加し、同じModelに2回呼ばれても1回だけ終了するようにします。
@@ -490,6 +494,17 @@ _subscriptionsはこのPresenterが作った受け取りの一覧、_canAcceptIn
 2秒待機のawait UniTask.Delay(...)は、この差分の下にある既存の行です。そのまま残します。
 
 `PlayResultAsync`は結果の文章と待機を担当します。状態の数値表示はModelからの通知で先に更新されています。攻撃後も2秒の待機がなくなるわけではありません。
+
+`IBattleView.cs`のクラス説明に処理順を示すコメントがある場合も、次の順へ合わせてください。インターフェースの関数宣言を並べ替える作業ではありません。
+
+```diff
+@@ IBattleView.cs：先頭の「操作と表示の流れ」のコメント @@
+-/// PlayResultAsync → 演出完了を待つ
++/// Modelの状態通知 → Renderで確定状態を表示
+ ///    ↓
+-/// Render → 確定状態を表示
++/// PlayResultAsync → 結果文を表示し、演出完了を待つ
+```
 
 ### 3.6 必要な値を取り出し、同じ値を省く
 
