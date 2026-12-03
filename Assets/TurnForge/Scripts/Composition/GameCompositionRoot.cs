@@ -675,6 +675,19 @@ namespace TF.Composition
                 _battleCpu.SetEnabled(false);
             }
 
+            // 終了状態を保存し、決着済みの戦闘が「つづきから」に残るのを防ぐ。
+            if (_battleSessionService != null)
+            {
+                if (_battleSessionService.TryCapture(state, _activeFirstCombatantId, _activeSecondCombatantId))
+                {
+                    SaveBattleSessionIfNeeded();
+                }
+                else
+                {
+                    Debug.LogWarning("戦闘終了の状態を保存用に記録できませんでした。", this);
+                }
+            }
+
             // 結果を設定してから画面を切り替える
             if (_resultPresenter == null || !_resultPresenter.TrySetResult(state))
             {
@@ -828,7 +841,9 @@ namespace TF.Composition
         {
             Debug.Log($"[Save_4 保存入り口]");
 
-            if (_battleSessionService == null) {
+            // 保存済みの場合は処理を行わず、保存失敗の警告も出さない。
+            if (_battleSessionService == null || !_battleSessionService.HasUnsavedChanges)
+            {
                 return;
             }
 
