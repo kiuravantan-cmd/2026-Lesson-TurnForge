@@ -22,3 +22,11 @@
 ## C#コンソール演習（10問）
 
 [プロジェクト作成手順・問題一覧](Docs/CSharpPractice10/01/README.md)
+
+## カード戦のR3講義資料
+
+* [R3編01：値の変化を画面へ届けよう](Docs/Lessons/TurnForge_R3_01.md)
+* [提示コードの全文・変更差分](Docs/Lessons/TurnForge_R3_01_Code.md)
+* [資料・図・コードの一式をダウンロード](Docs/Lessons/Downloads/TurnForge_R3_01.zip)
+
+カード戦・CPU3連戦・保存と再開を用意したプロジェクト向けの資料です。

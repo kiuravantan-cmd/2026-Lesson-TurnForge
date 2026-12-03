@@ -1,4 +1,4 @@
-using Cysharp.Threading.Tasks;
+﻿using Cysharp.Threading.Tasks;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -44,7 +44,7 @@ namespace TF.UI.Battle
         [SerializeField] private TextMeshProUGUI _resultText;
 
         /// <summary>
-        /// 攻撃コマンドボタン
+        /// 連撃コマンドボタン
         /// </summary>
         [SerializeField] private Button _attackButton;
 
@@ -54,12 +54,12 @@ namespace TF.UI.Battle
         [SerializeField] private Button _healButton;
 
         /// <summary>
-        /// 防御コマンドボタン
+        /// カウンターボタン
         /// </summary>
         [SerializeField] private Button _guardButton;
         
         /// <summary>
-        /// チャージボタン
+        /// 崩しボタン
         /// </summary>
         [SerializeField] private Button _chargeButton;
 
@@ -94,6 +94,16 @@ namespace TF.UI.Battle
         private readonly HashSet<BattleCommand> _availableCommands = new HashSet<BattleCommand>();
 
         /// <summary>
+        /// Presenterから受け取った相手の予告。
+        /// </summary>
+        private BattleCommand? _enemyIntent;
+
+        /// <summary>
+        /// 予告に使う相手の表示名。
+        /// </summary>
+        private string _enemyName = "相手";
+
+        /// <summary>
         /// コマンドが選択されたときに通知
         /// </summary>
         public event UnityAction<BattleCommand> CommandSelected;
@@ -113,6 +123,12 @@ namespace TF.UI.Battle
         /// </summary>
         private void OnEnable ()
         {
+            SetButtonLabel(_attackButton, BattleCommand.Combo);
+            SetButtonLabel(_guardButton, BattleCommand.Counter);
+            SetButtonLabel(_chargeButton, BattleCommand.Break);
+            SetButtonLabel(_specialButton, BattleCommand.Special);
+            SetButtonLabel(_healButton, BattleCommand.Heal);
+            RefreshSelectionText();
             SetButtonListeners(true);
             RefreshButtons();
         }
@@ -138,7 +154,8 @@ namespace TF.UI.Battle
             SetText(_firstStatus, FormatCombatant(state.FirstCombatant));
             SetText(_secondStatus, FormatCombatant(state.SecondCombatant));
 
-            var turnText = state.IsFinished ? "戦闘終了" : $"ターン {state.TurnNumber}：{state.ActionSide}";
+            var turnText = state.IsFinished ? "戦闘終了"
+                : $"ターン {state.TurnNumber}：{(state.ActionSide == BattleSide.First ? "あなたの番" : "相手の番")}";
             SetText(_turnText, turnText);
 
             // 新しい戦闘の初回表示では、前の戦闘の結果文を消す
@@ -179,14 +196,42 @@ namespace TF.UI.Battle
         /// <summary>
         /// Presenterが覚えている選択内容を画面に表示する
         /// </summary>
+        /// <param name="command">選択した技。nullで解除</param>
         public void SetSelectedCommand(BattleCommand? command)
         {
             _selectedCommand = command;
 
-            var text = command.HasValue ? $"選択：{GetCommandName(command.Value)}" : "コマンドを選択してください";
-            SetText(_selectionText, text);
+            RefreshSelectionText();
 
             RefreshButtons();
+        }
+
+        /// <summary>
+        /// 相手の予告を受け取り、選択欄へ表示する。
+        /// </summary>
+        /// <param name="command">予告する技。nullで解除</param>
+        /// <param name="enemyName">相手の表示名</param>
+        public void SetEnemyIntent(BattleCommand? command, string enemyName)
+        {
+            _enemyIntent = command;
+            _enemyName = string.IsNullOrWhiteSpace(enemyName) ? "相手" : enemyName;
+            RefreshSelectionText();
+        }
+
+        /// <summary>
+        /// コマンド選択と相手の予告を同じ表示欄へ反映する。
+        /// </summary>
+        private void RefreshSelectionText()
+        {
+            string text = _selectedCommand.HasValue
+                ? $"選択：{GetCommandName(_selectedCommand.Value)}"
+                : "コマンドを選択してください";
+            if (_enemyIntent.HasValue)
+            {
+                text += $"　{_enemyName}の狙い：{GetCommandName(_enemyIntent.Value)}";
+            }
+
+            SetText(_selectionText, text);
         }
 
         public async UniTask PlayResultAsync(BattleResult result, string message, CancellationToken token)
@@ -210,9 +255,9 @@ namespace TF.UI.Battle
         /// </summary>
         private void RefreshButtons()
         {
-            SetInteractable(_attackButton, _isInputEnabled && _availableCommands.Contains(BattleCommand.Attack));
-            SetInteractable(_guardButton, _isInputEnabled && _availableCommands.Contains(BattleCommand.Guard));
-            SetInteractable(_chargeButton, _isInputEnabled && _availableCommands.Contains(BattleCommand.Charge));
+            SetInteractable(_attackButton, _isInputEnabled && _availableCommands.Contains(BattleCommand.Combo));
+            SetInteractable(_guardButton, _isInputEnabled && _availableCommands.Contains(BattleCommand.Counter));
+            SetInteractable(_chargeButton, _isInputEnabled && _availableCommands.Contains(BattleCommand.Break));
             SetInteractable(_specialButton, _isInputEnabled && _availableCommands.Contains(BattleCommand.Special));
             SetInteractable(_healButton, _isInputEnabled && _availableCommands.Contains(BattleCommand.Heal));
 
@@ -241,29 +286,44 @@ namespace TF.UI.Battle
         }
 
         /// <summary>
-        /// 攻撃の選択を通知
+        /// 連撃の選択を通知
         /// </summary>
-        private void HandleAttack() => NotifySelection(BattleCommand.Attack);
+        private void HandleAttack()
+        {
+            NotifySelection(BattleCommand.Combo);
+        }
 
         /// <summary>
         /// 回復の選択を通知
         /// </summary>
-        private void HandleHeal() => NotifySelection(BattleCommand.Heal);
+        private void HandleHeal()
+        {
+            NotifySelection(BattleCommand.Heal);
+        }
 
         /// <summary>
-        /// 防御の選択を通知
+        /// カウンターの選択を通知
         /// </summary>
-        private void HandleGuard () => NotifySelection(BattleCommand.Guard);
+        private void HandleGuard ()
+        {
+            NotifySelection(BattleCommand.Counter);
+        }
 
         /// <summary>
-        /// チャージの選択を通知
+        /// 崩しの選択を通知
         /// </summary>
-        private void HandleCharge () => NotifySelection(BattleCommand.Charge);
+        private void HandleCharge ()
+        {
+            NotifySelection(BattleCommand.Break);
+        }
 
         /// <summary>
         /// 必殺技の選択を通知
         /// </summary>
-        private void HandleSpecial () => NotifySelection(BattleCommand.Special);
+        private void HandleSpecial ()
+        {
+            NotifySelection(BattleCommand.Special);
+        }
 
         /// <summary>
         /// 操作可能な場合だけコマンド選択を通知
@@ -325,6 +385,7 @@ namespace TF.UI.Battle
         /// <summary>
         /// キャラクターの状態を表示用文字列へ変換
         /// </summary>
+        /// <param name="state">表示するキャラクター</param>
         private static string FormatCombatant (CombatantState state)
         {
             if (state == null)
@@ -334,23 +395,41 @@ namespace TF.UI.Battle
 
             return $"HP：{state.Hp} / {state.MaxHp}\n"
                 + $"エネルギー：{state.Energy} / {state.MaxEnergy}\n"
-                + (state.IsGuarding ? "防御中" : string.Empty);
+                + (state.IsGuarding ? "カウンターの構え " : string.Empty)
+                + (state.IsExposed ? "崩れ：次の命中が強化" : string.Empty);
         }
 
         /// <summary>
         /// コマンドの表示名を取得
         /// </summary>
+        /// <param name="command">表示する技</param>
         private static string GetCommandName (BattleCommand command)
         {
             return command switch
             {
-                BattleCommand.Attack => "攻撃",
-                BattleCommand.Guard => "防御",
-                BattleCommand.Charge => "チャージ",
+                BattleCommand.Combo => "連撃",
+                BattleCommand.Counter => "カウンター",
+                BattleCommand.Break => "崩し",
                 BattleCommand.Special => "必殺技",
                 BattleCommand.Heal => "回復",
                 _ => "不明"
             };
+        }
+
+        /// <summary>
+        /// 既存ボタンの参照を保ったまま、現在の技名を表示する。
+        /// </summary>
+        /// <param name="button">表示を更新するボタン</param>
+        /// <param name="command">対応する技</param>
+        private static void SetButtonLabel(Button button, BattleCommand command)
+        {
+            if (button == null)
+            {
+                return;
+            }
+
+            TextMeshProUGUI label = button.GetComponentInChildren<TextMeshProUGUI>(true);
+            SetText(label, GetCommandName(command));
         }
 
         /// <summary>

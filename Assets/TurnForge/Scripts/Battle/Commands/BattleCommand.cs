@@ -1,33 +1,29 @@
 ﻿namespace TF.Battle.Commands
 {
     /// <summary>
-    /// 戦闘で選択できる行動
+    /// 読み合いに使う技。数値は旧コマンドと同じ番号を保つ。
     /// </summary>
     public enum BattleCommand
     {
         /// <summary>
-        /// 通常攻撃を行う
+        /// 無防備な相手に強い連続攻撃。
         /// </summary>
-        Attack,
-        
+        Combo = 0,
         /// <summary>
-        /// 次の自分のターンまで被ダメージを軽減する
+        /// 攻撃を軽減して反撃する構え。
         /// </summary>
-        Guard,
-        
+        Counter = 1,
         /// <summary>
-        /// エネルギーを増やす
+        /// 構えを破り、次の一撃への弱点を作る。
         /// </summary>
-        Charge,
-        
+        Break = 2,
         /// <summary>
-        /// エネルギーを消費して必殺技を使う
+        /// エネルギーを消費する大技。
         /// </summary>
-        Special,
-
+        Special = 3,
         /// <summary>
-        /// 回復を行う
+        /// 大技用のエネルギーを使って立て直す。
         /// </summary>
-        Heal,
+        Heal = 4
     }
 }

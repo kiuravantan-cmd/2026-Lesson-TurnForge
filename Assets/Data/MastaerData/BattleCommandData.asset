@@ -1,4 +1,4 @@
-%YAML 1.1
+﻿%YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
 --- !u!114 &11400000
 MonoBehaviour:
@@ -15,36 +15,56 @@ MonoBehaviour:
   <Records>k__BackingField:
   - <Id>k__BackingField: 1
     <Command>k__BackingField: 0
-    <Damage>k__BackingField: 20
+    <Damage>k__BackingField: 6
     <Recovery>k__BackingField: 0
     <EnergyCost>k__BackingField: 0
-    <EnergyGain>k__BackingField: 0
+    <EnergyGain>k__BackingField: 1
     <GuardDamageDivisor>k__BackingField: 1
+    <HitCount>k__BackingField: 3
+    <CounterDamage>k__BackingField: 0
+    <BreakBonusDamage>k__BackingField: 0
+    <ExposedDamagePercent>k__BackingField: 100
   - <Id>k__BackingField: 2
     <Command>k__BackingField: 1
     <Damage>k__BackingField: 0
     <Recovery>k__BackingField: 0
     <EnergyCost>k__BackingField: 0
-    <EnergyGain>k__BackingField: 0
-    <GuardDamageDivisor>k__BackingField: 2
+    <EnergyGain>k__BackingField: 1
+    <GuardDamageDivisor>k__BackingField: 3
+    <HitCount>k__BackingField: 1
+    <CounterDamage>k__BackingField: 12
+    <BreakBonusDamage>k__BackingField: 0
+    <ExposedDamagePercent>k__BackingField: 100
   - <Id>k__BackingField: 3
     <Command>k__BackingField: 2
-    <Damage>k__BackingField: 0
+    <Damage>k__BackingField: 8
     <Recovery>k__BackingField: 0
     <EnergyCost>k__BackingField: 0
     <EnergyGain>k__BackingField: 1
     <GuardDamageDivisor>k__BackingField: 1
+    <HitCount>k__BackingField: 1
+    <CounterDamage>k__BackingField: 0
+    <BreakBonusDamage>k__BackingField: 8
+    <ExposedDamagePercent>k__BackingField: 150
   - <Id>k__BackingField: 4
     <Command>k__BackingField: 3
     <Damage>k__BackingField: 40
     <Recovery>k__BackingField: 0
-    <EnergyCost>k__BackingField: 2
+    <EnergyCost>k__BackingField: 3
     <EnergyGain>k__BackingField: 0
     <GuardDamageDivisor>k__BackingField: 1
+    <HitCount>k__BackingField: 1
+    <CounterDamage>k__BackingField: 0
+    <BreakBonusDamage>k__BackingField: 0
+    <ExposedDamagePercent>k__BackingField: 100
   - <Id>k__BackingField: 5
     <Command>k__BackingField: 4
     <Damage>k__BackingField: 0
-    <Recovery>k__BackingField: 10
-    <EnergyCost>k__BackingField: 0
+    <Recovery>k__BackingField: 24
+    <EnergyCost>k__BackingField: 2
     <EnergyGain>k__BackingField: 0
     <GuardDamageDivisor>k__BackingField: 1
+    <HitCount>k__BackingField: 1
+    <CounterDamage>k__BackingField: 0
+    <BreakBonusDamage>k__BackingField: 0
+    <ExposedDamagePercent>k__BackingField: 100

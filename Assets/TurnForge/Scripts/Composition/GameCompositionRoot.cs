@@ -1,9 +1,10 @@
-using Cysharp.Threading.Tasks;
+﻿using Cysharp.Threading.Tasks;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using TF.Battle;
 using TF.Battle.AI;
+using TF.Battle.Commands;
 using TF.Battle.Factories;
 using TF.Battle.Flow;
 using TF.Battle.Models;
@@ -77,6 +78,11 @@ namespace TF.Composition
         /// 2人目に使用するキャラクターマスタのID
         /// </summary>
         [SerializeField] private ulong _secondCombatantId = 1;
+
+        /// <summary>
+        /// 対戦するCPUの戦い方。
+        /// </summary>
+        [SerializeField] private CpuBattleStyle _cpuStyle = CpuBattleStyle.Counter;
 
         /// <summary>
         /// 更新対象と実行順を管理
@@ -479,7 +485,16 @@ namespace TF.Composition
             }
 
             // オフラインではFirstをプレイヤーの操作側にする
-            _battlePresenter = new BattlePresenter(_battleView, _battleModel, _battleFlow, BattleSide.First);
+            // 最初の表示で予告を固定できるよう、Presenterより先にCPU判断を作る。
+            var selector = new TelegraphCommandSelector(rules, BattleSide.Second, _cpuStyle);
+            _battlePresenter = new BattlePresenter(
+                _battleView, _battleModel, _battleFlow, BattleSide.First,
+                state =>
+                {
+                    return selector.TryGetIntent(state, out BattleCommand command)
+                        ? command : (BattleCommand?)null;
+                },
+                selector.StyleName);
             _battlePresenter.BattleFinished += HandleBattleFinised;
             _battlePresenter.PlayerTurnReady += HandlePlayerTurnReady;
 
@@ -488,9 +503,6 @@ namespace TF.Composition
                 Debug.LogError("BattlePresenterの初期化に失敗しました。", this);
                 return false;
             }
-
-            // CPUは通常攻撃を選択
-            IBattleCommandSelector selector = new AttackOnlyCommandSelector();
 
             // プレイヤーと共通の行動実行・演出処理へ接続する
             _battleCpu = new BattleCpuController(
@@ -663,6 +675,19 @@ namespace TF.Composition
                 _battleCpu.SetEnabled(false);
             }
 
+            // 終了状態を保存し、決着済みの戦闘が「つづきから」に残るのを防ぐ。
+            if (_battleSessionService != null)
+            {
+                if (_battleSessionService.TryCapture(state, _activeFirstCombatantId, _activeSecondCombatantId))
+                {
+                    SaveBattleSessionIfNeeded();
+                }
+                else
+                {
+                    Debug.LogWarning("戦闘終了の状態を保存用に記録できませんでした。", this);
+                }
+            }
+
             // 結果を設定してから画面を切り替える
             if (_resultPresenter == null || !_resultPresenter.TrySetResult(state))
             {
@@ -779,7 +804,7 @@ namespace TF.Composition
             // CPUの番や戦闘終了後の指示は、本体のルールで受け付けない。
             var request = new TF.Battle.Commands.BattleActionRequest(
                 BattleSide.First, _battleModel.CurrentState.TurnNumber,
-                TF.Battle.Commands.BattleCommand.Attack);
+                TF.Battle.Commands.BattleCommand.Combo);
             _battlePresenter.TryExecuteAsync(request).Forget();
         }
 
@@ -816,7 +841,9 @@ namespace TF.Composition
         {
             Debug.Log($"[Save_4 保存入り口]");
 
-            if (_battleSessionService == null) {
+            // 保存済みの場合は処理を行わず、保存失敗の警告も出さない。
+            if (_battleSessionService == null || !_battleSessionService.HasUnsavedChanges)
+            {
                 return;
             }
 

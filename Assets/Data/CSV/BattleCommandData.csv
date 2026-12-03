@@ -1,6 +1,6 @@
-Id,Command,Damage,Recovery,EnergyCost,EnergyGain,GuardDamageDivisor
-1,0,20,0,0,0,1
-2,1,0,0,0,0,2
-3,2,0,,00,1,1
-4,3,40,0,2,0,1
-5,4,0,10,0,0,1
+﻿Id,Command,Damage,Recovery,EnergyCost,EnergyGain,GuardDamageDivisor,HitCount,CounterDamage,BreakBonusDamage,ExposedDamagePercent
+1,0,6,0,0,1,1,3,0,0,100
+2,1,0,0,0,1,3,1,12,0,100
+3,2,8,0,0,1,1,1,0,8,150
+4,3,40,0,3,0,1,1,0,0,100
+5,4,0,24,2,0,1,1,0,0,100

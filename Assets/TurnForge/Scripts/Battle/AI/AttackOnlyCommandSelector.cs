@@ -1,40 +1,56 @@
-using TF.Battle.Commands;
+﻿using TF.Battle.Commands;
 using TF.Battle.Models;
+using TF.Battle.Rules;
 
 namespace TF.Battle.AI
 {
     /// <summary>
-    /// 自分の番で通常攻撃を選択
+    /// 基本のCPUとして、実行できる連撃または回復を選ぶ。
     /// </summary>
     public sealed class AttackOnlyCommandSelector : IBattleCommandSelector
     {
         /// <summary>
-        /// 戦闘が継続中で、自分の番なら攻撃を選択
+        /// 技の実行条件を確認するルール。
         /// </summary>
+        private readonly BattleRules _rules;
+
+        /// <summary>
+        /// 技の条件を確認するルールを受け取る。
+        /// </summary>
+        /// <param name="rules">戦闘ルール</param>
+        public AttackOnlyCommandSelector(BattleRules rules)
+        {
+            _rules = rules;
+        }
+
+        /// <summary>
+        /// HPが減り、使用可能なら回復し、それ以外は連撃を選ぶ。
+        /// </summary>
+        /// <param name="state">現在の戦闘状態</param>
+        /// <param name="actor">操作する陣営</param>
+        /// <param name="command">選んだ技</param>
         public bool TrySelectCommand(BattleState state, BattleSide actor, out BattleCommand command)
         {
             command = default;
-            if (state == null || state.IsFinished
+            if (_rules == null || state == null || state.IsFinished
                 || (actor != BattleSide.First && actor != BattleSide.Second)
-                || state.ActionSide != actor) {
-                return false;
-            }
-
-            // 行動する側の状態。CPUをSecondに固定せず、actorから選ぶ。
-            CombatantState self = actor == BattleSide.First ? state.FirstCombatant : state.SecondCombatant;
-            if (self == null || self.MaxHp <= 0 || self.Hp <= 0 || self.Hp > self.MaxHp)
+                || state.ActionSide != actor)
             {
                 return false;
             }
 
-            command = self.Hp <= self.MaxHp / 2
-                ? BattleCommand.Heal : BattleCommand.Attack;
-            return true;
+            CombatantState self = actor == BattleSide.First
+                ? state.FirstCombatant : state.SecondCombatant;
+            if (self == null || self.MaxHp <= 0)
+            {
+                return false;
+            }
 
-            // TODO LESSON05-01: このインターフェースを使う別のCPU判断を追加し、DIで差し替える。
-            // 第5回・1/4コマ目: IBattleCommandSelectorを実装した別クラスを追加する。
-            // CPUは技だけを選び、Rulesを変更せず登録した実装の差し替えで判断を変える。
-            return false;
+            var heal = new BattleActionRequest(actor, state.TurnNumber, BattleCommand.Heal);
+            command = self.Hp <= self.MaxHp / 2 && _rules.CanExecute(state, heal)
+                ? BattleCommand.Heal : BattleCommand.Combo;
+            return _rules.CanExecute(
+                state, new BattleActionRequest(actor, state.TurnNumber, command));
         }
     }
 }
