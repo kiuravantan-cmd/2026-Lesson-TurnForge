@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using TF.Battle;
 using TF.Battle.AI;
+using TF.Battle.Commands;
 using TF.Battle.Factories;
 using TF.Battle.Flow;
 using TF.Battle.Models;
@@ -77,6 +78,11 @@ namespace TF.Composition
         /// 2人目に使用するキャラクターマスタのID
         /// </summary>
         [SerializeField] private ulong _secondCombatantId = 1;
+
+        /// <summary>
+        /// 対戦するCPUの戦い方。
+        /// </summary>
+        [SerializeField] private CpuBattleStyle _cpuStyle = CpuBattleStyle.Counter;
 
         /// <summary>
         /// 更新対象と実行順を管理
@@ -479,7 +485,16 @@ namespace TF.Composition
             }
 
             // オフラインではFirstをプレイヤーの操作側にする
-            _battlePresenter = new BattlePresenter(_battleView, _battleModel, _battleFlow, BattleSide.First);
+            // 最初の表示で予告を固定できるよう、Presenterより先にCPU判断を作る。
+            var selector = new TelegraphCommandSelector(rules, BattleSide.Second, _cpuStyle);
+            _battlePresenter = new BattlePresenter(
+                _battleView, _battleModel, _battleFlow, BattleSide.First,
+                state =>
+                {
+                    return selector.TryGetIntent(state, out BattleCommand command)
+                        ? command : (BattleCommand?)null;
+                },
+                selector.StyleName);
             _battlePresenter.BattleFinished += HandleBattleFinised;
             _battlePresenter.PlayerTurnReady += HandlePlayerTurnReady;
 
@@ -488,9 +503,6 @@ namespace TF.Composition
                 Debug.LogError("BattlePresenterの初期化に失敗しました。", this);
                 return false;
             }
-
-            // CPUは通常攻撃を選択
-            IBattleCommandSelector selector = new AttackOnlyCommandSelector(rules);
 
             // プレイヤーと共通の行動実行・演出処理へ接続する
             _battleCpu = new BattleCpuController(

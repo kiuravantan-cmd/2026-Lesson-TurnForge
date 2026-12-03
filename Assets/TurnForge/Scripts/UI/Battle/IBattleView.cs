@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using TF.Battle.Commands;
@@ -45,6 +45,13 @@ namespace TF.UI.Battle
         /// </summary>
         void Render(BattleState state);
         
+        /// <summary>
+        /// Presenterが決めた相手の予告を表示する。
+        /// </summary>
+        /// <param name="command">予告する技。nullで予告を解除</param>
+        /// <param name="enemyName">相手の表示名</param>
+        void SetEnemyIntent(BattleCommand? command, string enemyName);
+
         /// <summary>
         /// 戦闘操作全体の受付を切り替える
         /// </summary>

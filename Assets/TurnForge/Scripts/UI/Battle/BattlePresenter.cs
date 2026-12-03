@@ -1,4 +1,4 @@
-using Cysharp.Threading.Tasks;
+﻿using Cysharp.Threading.Tasks;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -36,6 +36,16 @@ namespace TF.UI.Battle
         /// この画面から操作するプレイヤー
         /// </summary>
         private readonly BattleSide _inputSide;
+
+        /// <summary>
+        /// 現在の状態から相手の予告を受け取る処理。
+        /// </summary>
+        private readonly Func<BattleState, BattleCommand?> _getEnemyIntent;
+
+        /// <summary>
+        /// 予告に使う相手の表示名。
+        /// </summary>
+        private readonly string _enemyName;
 
         /// <summary>
         /// Presenterの破棄時に演出を中断する通知元
@@ -82,12 +92,26 @@ namespace TF.UI.Battle
         /// <summary>
         /// 表示・状態・進行管理・プレイヤーの操作側を受け取る
         /// </summary>
-        public BattlePresenter (IBattleView view, BattleModel model, BattleFlowController flow, BattleSide inputSide)
+        /// <param name="view">操作と表示を担当するView</param>
+        /// <param name="model">現在の戦闘状態</param>
+        /// <param name="flow">行動受付と演出待ちの管理</param>
+        /// <param name="inputSide">プレイヤーが操作する陣営</param>
+        /// <param name="getEnemyIntent">相手の予告を取得する処理</param>
+        /// <param name="enemyName">相手の表示名</param>
+        public BattlePresenter(
+            IBattleView view,
+            BattleModel model,
+            BattleFlowController flow,
+            BattleSide inputSide,
+            Func<BattleState, BattleCommand?> getEnemyIntent = null,
+            string enemyName = "相手")
         {
             _view = view;
             _model = model;
             _flow = flow;
             _inputSide = inputSide;
+            _getEnemyIntent = getEnemyIntent;
+            _enemyName = enemyName;
         }
 
         /// <summary>
@@ -115,6 +139,7 @@ namespace TF.UI.Battle
             _view.CancelRequested += HandleCancelRequested;
             _isInitialized = true;
 
+            RefreshEnemyIntent(_model.CurrentState);
             _view.Render(_model.CurrentState);
             _view.SetSelectedCommand(_selectedCommand);
             RefreshInput();
@@ -176,6 +201,7 @@ namespace TF.UI.Battle
         /// <summary>
         /// 行動を実行し、演出と表示更新まで完了する。
         /// </summary>
+        /// <param name="request">実行する行動の指示</param>
         public async UniTask<bool> TryExecuteAsync(BattleActionRequest request)
         {
             if (_isDisposed || !_isInitialized || _isExecuting || !_flow.CanAcceptInput)
@@ -200,6 +226,9 @@ namespace TF.UI.Battle
             // プレイヤーの陣営を基準に、確定した結果の表示文を作成する
             string message = BattleResultFormatter.Format(result, _inputSide);
 
+            // Viewが次の状態を表示する前に、予告を確定して渡す。
+            RefreshEnemyIntent(result.NextState);
+
             // 表示と演出が完了するまで、次の行動を受け付けない
             bool canceled = await _view.PlayResultAsync(result, message, _lifeTimeCts.Token).SuppressCancellationThrow();
 
@@ -213,6 +242,7 @@ namespace TF.UI.Battle
             }
 
             // 演出が中断されても、確定済みの状態は維持
+            RefreshEnemyIntent(_model.CurrentState);
             _view.Render(_model.CurrentState);
 
             if (!_flow.TryCompleteEffects(result))
@@ -240,6 +270,16 @@ namespace TF.UI.Battle
 
             // falseでも、成立済みの行動は巻き戻さない
             return !canceled;
+        }
+
+        /// <summary>
+        /// 相手の判断を取得し、表示だけをViewへ渡す。
+        /// </summary>
+        /// <param name="state">表示する戦闘状態</param>
+        private void RefreshEnemyIntent(BattleState state)
+        {
+            BattleCommand? command = _getEnemyIntent?.Invoke(state);
+            _view.SetEnemyIntent(command, _enemyName);
         }
 
         /// <summary>

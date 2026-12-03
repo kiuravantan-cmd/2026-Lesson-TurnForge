@@ -94,6 +94,16 @@ namespace TF.UI.Battle
         private readonly HashSet<BattleCommand> _availableCommands = new HashSet<BattleCommand>();
 
         /// <summary>
+        /// Presenterから受け取った相手の予告。
+        /// </summary>
+        private BattleCommand? _enemyIntent;
+
+        /// <summary>
+        /// 予告に使う相手の表示名。
+        /// </summary>
+        private string _enemyName = "相手";
+
+        /// <summary>
         /// コマンドが選択されたときに通知
         /// </summary>
         public event UnityAction<BattleCommand> CommandSelected;
@@ -118,6 +128,7 @@ namespace TF.UI.Battle
             SetButtonLabel(_chargeButton, BattleCommand.Break);
             SetButtonLabel(_specialButton, BattleCommand.Special);
             SetButtonLabel(_healButton, BattleCommand.Heal);
+            RefreshSelectionText();
             SetButtonListeners(true);
             RefreshButtons();
         }
@@ -143,7 +154,8 @@ namespace TF.UI.Battle
             SetText(_firstStatus, FormatCombatant(state.FirstCombatant));
             SetText(_secondStatus, FormatCombatant(state.SecondCombatant));
 
-            var turnText = state.IsFinished ? "戦闘終了" : $"ターン {state.TurnNumber}：{state.ActionSide}";
+            var turnText = state.IsFinished ? "戦闘終了"
+                : $"ターン {state.TurnNumber}：{(state.ActionSide == BattleSide.First ? "あなたの番" : "相手の番")}";
             SetText(_turnText, turnText);
 
             // 新しい戦闘の初回表示では、前の戦闘の結果文を消す
@@ -184,14 +196,42 @@ namespace TF.UI.Battle
         /// <summary>
         /// Presenterが覚えている選択内容を画面に表示する
         /// </summary>
+        /// <param name="command">選択した技。nullで解除</param>
         public void SetSelectedCommand(BattleCommand? command)
         {
             _selectedCommand = command;
 
-            var text = command.HasValue ? $"選択：{GetCommandName(command.Value)}" : "コマンドを選択してください";
-            SetText(_selectionText, text);
+            RefreshSelectionText();
 
             RefreshButtons();
+        }
+
+        /// <summary>
+        /// 相手の予告を受け取り、選択欄へ表示する。
+        /// </summary>
+        /// <param name="command">予告する技。nullで解除</param>
+        /// <param name="enemyName">相手の表示名</param>
+        public void SetEnemyIntent(BattleCommand? command, string enemyName)
+        {
+            _enemyIntent = command;
+            _enemyName = string.IsNullOrWhiteSpace(enemyName) ? "相手" : enemyName;
+            RefreshSelectionText();
+        }
+
+        /// <summary>
+        /// コマンド選択と相手の予告を同じ表示欄へ反映する。
+        /// </summary>
+        private void RefreshSelectionText()
+        {
+            string text = _selectedCommand.HasValue
+                ? $"選択：{GetCommandName(_selectedCommand.Value)}"
+                : "コマンドを選択してください";
+            if (_enemyIntent.HasValue)
+            {
+                text += $"　{_enemyName}の狙い：{GetCommandName(_enemyIntent.Value)}";
+            }
+
+            SetText(_selectionText, text);
         }
 
         public async UniTask PlayResultAsync(BattleResult result, string message, CancellationToken token)
