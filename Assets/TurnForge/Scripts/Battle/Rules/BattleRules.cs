@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using TF.Battle.Commands;
 using TF.Battle.Models;
 using TF.MasterData;
-using UnityEngine;
 
 namespace TF.Battle.Rules
 {
@@ -26,6 +25,7 @@ namespace TF.Battle.Rules
         /// <summary>
         /// 読み込み済みのコマンドマスタを受け取る
         /// </summary>
+        /// <param name="records">コマンドのマスタ一覧</param>
         public BattleRules(IEnumerable<BattleCommandDataRecord> records)
         {
             if (records == null)
@@ -38,6 +38,7 @@ namespace TF.Battle.Rules
             {
                 if (record == null
                     || !Enum.IsDefined(typeof(BattleCommand), record.Command)
+                    || record.Recovery < 0
                     || record.Damage < 0
                     || record.EnergyCost < 0
                     || record.EnergyGain < 0
@@ -81,6 +82,9 @@ namespace TF.Battle.Rules
         /// 行動を処理
         /// 無効な場合はfalseを返し、結果を作成しない
         /// </summary>
+        /// <param name="currentState">行動前の戦闘状態</param>
+        /// <param name="request">実行する行動の指示</param>
+        /// <param name="result">成立した行動の結果</param>
         public bool TryExecute(BattleState currentState, BattleActionRequest request, out BattleResult result)
         {
             result = null;
@@ -93,16 +97,27 @@ namespace TF.Battle.Rules
             CombatantState target = GetCombatant(
                 currentState, GetOpponentSide(request.Actor));
 
-            CombatantState nextActor = actor;
+            // 消費してから加算し、エネルギー上限に収める。
+            int nextEnergy = (int)Math.Min((long)actor.MaxEnergy,
+                (long)actor.Energy - battleCommand.EnergyCost + battleCommand.EnergyGain);
+            CombatantState nextActor = CopyCombatant(actor, actor.Hp, nextEnergy, false);
             CombatantState nextTarget = target;
 
             switch (request.Command)
             {
                 case BattleCommand.Attack:
-                    nextTarget = ApplyDamage(target, battleCommand.Damage, 1);
+                case BattleCommand.Special:
+                    nextTarget = ApplyDamage(target, battleCommand.Damage,
+                        _commandData[BattleCommand.Guard].GuardDamageDivisor);
+                    break;
+                case BattleCommand.Guard:
+                    nextActor = CopyCombatant(nextActor, nextActor.Hp, nextActor.Energy, true);
+                    break;
+                case BattleCommand.Charge:
+                    // エネルギーの増加は共通処理で適用済み。
                     break;
                 case BattleCommand.Heal:
-                    nextActor = ApplyRecovery(actor, battleCommand.Recovery);
+                    nextActor = ApplyRecovery(nextActor, battleCommand.Recovery);
                     break;
                 default:
                     return false;
@@ -121,6 +136,8 @@ namespace TF.Battle.Rules
 
                 nextActionSide = target.Side;
                 nextTurnNumber++;
+                // 次に行動する側の防御は、自分の番が始まる時点で解除する。
+                nextTarget = CopyCombatant(nextTarget, nextTarget.Hp, nextTarget.Energy, false);
             }
 
             CombatantState nextFirst =
@@ -134,17 +151,14 @@ namespace TF.Battle.Rules
             result = new BattleResult(request, currentState, nextState);
             return true;
 
-            // TODO LESSON06-01: 防御・チャージ・必殺技、コストとエネルギー上限を追加する。
-            // 第6回・1コマ目: マスタのEnergyCostを引き、EnergyGainを加え、MaxEnergy以下に収める。
-            // 防御は自分のIsGuardingを立て、次の自分の番開始時に解除する。
-            // 通常攻撃・必殺技は相手へダメージを与え、チャージはエネルギーを増やす。
-            // 加算は longなどで中間計算し、上限を適用してからintへ戻す。
-            // 防御は次の自分の番開始時に解除する。計算値の桁あふれにも対応する。
         }
 
         /// <summary>
         /// 状態と指示を確認し、行動を実行できるか判定
         /// </summary>
+        /// <param name="state">行動前の戦闘状態</param>
+        /// <param name="request">確認する行動の指示</param>
+        /// <param name="commandData">対応するマスタ</param>
         private bool CanExecute(
             BattleState state,
             BattleActionRequest request,
@@ -178,23 +192,21 @@ namespace TF.Battle.Rules
                 return false;
             }
 
-            if (request.Command != BattleCommand.Attack &&
-                request.Command != BattleCommand.Heal)
-            {
-                return false;
-            }
-
             if (state.ActionSide != request.Actor ||
                 state.TurnNumber != request.TurnNumber)
             {
                 return false;
             }
 
-            return _commandData.TryGetValue(request.Command, out commandData);
+            if (!_commandData.TryGetValue(request.Command, out commandData)
+                || GetCombatant(state, request.Actor).Energy < commandData.EnergyCost)
+            {
+                return false;
+            }
 
-            // TODO LESSON06-02: 技のコスト不足・チャージ上限を確認する。
-            // 第6回・1コマ目: マスタのコスト以上のエネルギーがあるかを調べる。
-            // エネルギー最大時のチャージを拒否し、ターン開始時の防御解除と条件をそろえる。
+            CombatantState actor = GetCombatant(state, request.Actor);
+            return request.Command != BattleCommand.Charge || actor.Energy < actor.MaxEnergy;
+
             // TODO LESSON08-01: オンラインでもホスト側でこの判定を通す。
             // 第8回・1コマ目: ホストの最新状態で陣営・番・番号・コストを確認する。
             // 送信者と陣営の対応は通信の受付側で確認する。Actorの申告だけでは信用しない。
@@ -204,6 +216,8 @@ namespace TF.Battle.Rules
         /// <summary>
         /// 戦闘に使えるキャラクターの状態か判定
         /// </summary>
+        /// <param name="combatant">確認する対戦者</param>
+        /// <param name="expectedSide">想定する陣営</param>
         private static bool IsValidCombatant(CombatantState combatant, BattleSide expectedSide)
         {
             return combatant != null
@@ -219,6 +233,8 @@ namespace TF.Battle.Rules
         /// <summary>
         /// 識別子に対応するキャラクターを取得
         /// </summary>
+        /// <param name="state">現在の戦闘状態</param>
+        /// <param name="side">取得する陣営</param>
         private static CombatantState GetCombatant(BattleState state, BattleSide side)
         {
             return side == BattleSide.First ? state.FirstCombatant : state.SecondCombatant;
@@ -227,6 +243,7 @@ namespace TF.Battle.Rules
         /// <summary>
         /// 相手側を取得
         /// </summary>
+        /// <param name="side">基準の陣営</param>
         private static BattleSide GetOpponentSide(BattleSide side)
         {
             return side == BattleSide.First ? BattleSide.Second : BattleSide.First;
@@ -235,18 +252,21 @@ namespace TF.Battle.Rules
         /// <summary>
         /// 防御による軽減を適用し、ダメージを受けた後の状態を作成
         /// </summary>
+        /// <param name="target">攻撃を受ける対戦者</param>
+        /// <param name="damage">軽減前のダメージ</param>
+        /// <param name="guardDamageDivisor">防御中にダメージを割る値</param>
         private static CombatantState ApplyDamage(CombatantState target, int damage, int guardDamageDivisor)
         {
-            int nextHP = Mathf.Max(0, target.Hp - damage);
-            return CopyCombatant(target, nextHP, target.Energy, target.IsGuarding);
-
-            // TODO LESSON06-03: 防御中は guardDamageDivisor で整数除算してから適用する。
-            // 第6回・1コマ目: 防御中だけ damage を除数で割り、端数を切り捨ててからHPへ適用する。
+            int appliedDamage = target.IsGuarding ? damage / guardDamageDivisor : damage;
+            int nextHp = (int)Math.Max(0L, (long)target.Hp - appliedDamage);
+            return CopyCombatant(target, nextHp, target.Energy, target.IsGuarding);
         }
 
         /// <summary>
         /// 最大HPを超えないように回復し、新しい状態を作る。
         /// </summary>
+        /// <param name="actor">回復する対戦者</param>
+        /// <param name="amount">回復量</param>
         private static CombatantState ApplyRecovery(CombatantState actor, int amount)
         {
             // 加算途中で、intの上限を超えないよう、longで計算する。
@@ -258,6 +278,10 @@ namespace TF.Battle.Rules
         /// <summary>
         /// キャラクターを区別する値と最大値を引き継ぎ、指定された値で状態を作成
         /// </summary>
+        /// <param name="source">元の対戦者</param>
+        /// <param name="hp">変更後のHP</param>
+        /// <param name="energy">変更後のエネルギー</param>
+        /// <param name="isGuarding">変更後の防御状態</param>
         private static CombatantState CopyCombatant(CombatantState source, int hp, int energy, bool isGuarding)
         {
             return new CombatantState(source.Side, hp, source.MaxHp, energy, source.MaxEnergy, isGuarding);

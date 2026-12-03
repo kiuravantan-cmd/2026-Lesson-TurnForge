@@ -115,8 +115,9 @@ namespace TF.UI.Battle
                 message.Append($"\n{actorName}のエネルギーが{-energyChange}減少。");
             }
 
-            int hpHeal = nextActor.Hp - previousTarget.Hp;
-            if (hpHeal > 0) {
+            int hpHeal = nextActor.Hp - previousActor.Hp;
+            if (hpHeal > 0)
+            {
                 message.Append($"\n{actorName}の体力が{hpHeal}回復。");
             }
 
