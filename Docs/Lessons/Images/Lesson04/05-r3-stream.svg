@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="530" viewBox="0 0 1240 530" role="img" aria-labelledby="title desc">
+<title id="title">状態通知からHP警告を作る流れ</title><desc id="desc">HP100、80、25、20、26を警告のfalse、false、true、true、falseへ変換すると、直前と同じ値が省かれ、false、true、falseだけが表示へ届く。</desc>
+<rect width="1240" height="530" rx="20" fill="#f4f7fb"/>
+<g font-family="'Yu Gothic','Meiryo',sans-serif" fill="#172b45">
+<text x="42" y="48" font-size="27" font-weight="bold">HPの変化から「警告するか」を取り出す</text>
+<text x="42" y="82" font-size="18">上から時間順。HPの数値が変わっても、警告が同じなら表示処理を呼び直さない。</text>
+<g font-size="20" font-weight="bold" text-anchor="middle">
+<rect x="42" y="110" width="250" height="62" rx="10" fill="#dce9fa"/>
+<text x="167" y="148">状態通知からHPを取得</text>
+<text x="327" y="148">→</text>
+<rect x="365" y="110" width="355" height="62" rx="10" fill="#dce9fa"/>
+<text x="542" y="148">Select：HP25以下かへ変換</text>
+<text x="760" y="148">→</text>
+<rect x="800" y="110" width="395" height="62" rx="10" fill="#d5efe5"/>
+<text x="997" y="148">DistinctUntilChanged → 表示へ</text>
+</g>
+<g font-size="24" text-anchor="middle">
+<text x="167" y="218">100</text><text x="542" y="218">false</text><text x="997" y="218" fill="#116348">false：初回は通す</text>
+<text x="167" y="276">80</text><text x="542" y="276">false</text><text x="997" y="276" fill="#65768a">省く：直前と同じfalse</text>
+<text x="167" y="334">25</text><text x="542" y="334">true</text><text x="997" y="334" fill="#116348">true：警告をON</text>
+<text x="167" y="392">20</text><text x="542" y="392">true</text><text x="997" y="392" fill="#65768a">省く：直前と同じtrue</text>
+<text x="167" y="450">26</text><text x="542" y="450">false</text><text x="997" y="450" fill="#116348">false：警告をOFF</text>
+</g>
+<g stroke="#d2dbe7" stroke-width="1"><path d="M42 238H1195 M42 296H1195 M42 354H1195 M42 412H1195"/></g>
+<text x="42" y="504" font-size="18">通常のHP表示は別の購読で更新するため、25 → 20でも画面のHPは20になる。</text>
+</g></svg>
