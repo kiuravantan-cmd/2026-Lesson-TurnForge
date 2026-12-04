@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="650" viewBox="0 0 1240 650" role="img" aria-labelledby="title desc">
+<title id="title">1戦分のCPUの組み立てと終了</title><desc id="desc">Rootが用意済みのRulesをスコープへ登録する。VContainerはRulesを引数に渡して選択クラスを生成し、RootがそれをCPU本体へ渡す。終了時はCPUを停止してからスコープをDisposeする。</desc>
+<defs><marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#396e9c"/></marker></defs>
+<rect width="1240" height="650" rx="18" fill="#f4f7fb"/>
+<g font-family="'Yu Gothic','Meiryo',sans-serif" fill="#192d47">
+<text x="42" y="47" font-size="27" font-weight="bold">Rootが登録し、VContainerが作り、CPUへ渡す</text>
+<rect x="290" y="77" width="660" height="74" rx="12" fill="#dbe8fa"/>
+<text x="620" y="109" font-size="24" text-anchor="middle">GameCompositionRoot</text><text x="620" y="136" font-size="18" text-anchor="middle">1戦分の準備と片付けを担当</text>
+<rect x="36" y="232" width="320" height="101" rx="12" fill="#e6e9f0"/>
+<text x="196" y="269" font-size="23" text-anchor="middle">作成済みのBattleRules</text><text x="196" y="302" font-size="18" text-anchor="middle">RootとModelが使う同じもの</text>
+<path d="M356 282H410" stroke="#396e9c" stroke-width="3" marker-end="url(#a)"/>
+<path d="M800 152V184" stroke="#396e9c" stroke-width="3" marker-end="url(#a)"/>
+<rect x="424" y="193" width="775" height="260" rx="12" fill="#e6f5ee" stroke="#7ab69b" stroke-width="2"/>
+<text x="450" y="227" font-size="23" font-weight="bold">BattleScope：1戦分の登録と生成の範囲</text>
+<text x="450" y="272" font-size="20">① RegisterInstance(rules)</text>
+<text x="450" y="311" font-size="20">② 選択クラスをScopedで登録し、インターフェースと対応付け</text>
+<text x="450" y="350" font-size="20">③ Resolve → コンストラクターへRulesを渡して生成</text>
+<rect x="450" y="371" width="720" height="57" rx="9" fill="#cde7dc"/>
+<text x="810" y="407" font-size="22" text-anchor="middle">ChargeAndSpecialCommandSelector</text>
+<path d="M810 454V505" stroke="#396e9c" stroke-width="3" marker-end="url(#a)"/>
+<text x="448" y="487" font-size="18">Rootがselectorを引数で渡す</text>
+<rect x="424" y="519" width="775" height="70" rx="12" fill="#dbe8fa"/>
+<text x="811" y="549" font-size="23" text-anchor="middle">既存のBattleCpuController</text><text x="811" y="577" font-size="18" text-anchor="middle">選択した技を既存のPresenterへ依頼する</text>
+<text x="42" y="625" font-size="19">ReleaseBattle：CPUの更新と動作を停止 → BattleScopeをDispose → 既存の終了処理へ</text>
+</g></svg>
