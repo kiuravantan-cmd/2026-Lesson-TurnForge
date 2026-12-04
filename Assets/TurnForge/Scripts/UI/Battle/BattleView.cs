@@ -24,9 +24,19 @@ namespace TF.UI.Battle
         [SerializeField] private TextMeshProUGUI _firstStatus;
 
         /// <summary>
+        /// 警告していないときの、自分の状態欄の色。
+        /// </summary>
+        private Color _normalFirstStatusColor;
+
+        /// <summary>
         /// 2人目のHP・エネルギー表示
         /// </summary>
         [SerializeField] private TextMeshProUGUI _secondStatus;
+
+        /// <summary>
+        /// 警告していないときの、相手の状態欄の色。
+        /// </summary>
+        private Color _normalSecondStatusColor;
 
         /// <summary>
         /// 今どちらの番かを表示
@@ -109,6 +119,22 @@ namespace TF.UI.Battle
         public event UnityAction CancelRequested;
 
         /// <summary>
+        /// 警告する前の文字色を覚える。
+        /// </summary>
+        private void Awake()
+        {
+            if (_firstStatus != null)
+            {
+                _normalFirstStatusColor = _firstStatus.color;
+            }
+
+            if (_secondStatus != null)
+            {
+                _normalSecondStatusColor = _secondStatus.color;
+            }
+        }
+
+        /// <summary>
         /// ボタン操作の購読を開始
         /// </summary>
         private void OnEnable ()
@@ -145,6 +171,30 @@ namespace TF.UI.Battle
             if (state.TurnNumber == 1 && !state.IsFinished)
             {
                 SetText(_resultText, string.Empty);
+            }
+        }
+
+        /// <summary>
+        /// 自分のHPが少ないことを、既存のHP欄へ表示する。
+        /// </summary>
+        /// <param name="isLowHp">警告色に切り替えるか</param>
+        public void SetLowHpWarning(bool isLowHp)
+        {
+            if (_firstStatus != null)
+            {
+                _firstStatus.color = isLowHp ? Color.red : _normalFirstStatusColor;
+            }
+        }
+
+        /// <summary>
+        /// 相手のHPが少ないことを、既存のHP欄へ表示する。
+        /// </summary>
+        /// <param name="isLowHp">警告色に切り替えるか</param>
+        public void SetOpponentLowHpWarning(bool isLowHp)
+        {
+            if (_secondStatus != null)
+            {
+                _secondStatus.color = isLowHp ? Color.red : _normalSecondStatusColor;
             }
         }
 
@@ -193,8 +243,6 @@ namespace TF.UI.Battle
         {
             if (!token.IsCancellationRequested && result?.NextState != null)
             {
-                // 第1回の確認に必要な即時表示は講師基盤として提供する。
-                Render(result.NextState);
                 SetText(_resultText, message ?? string.Empty);
             }
 

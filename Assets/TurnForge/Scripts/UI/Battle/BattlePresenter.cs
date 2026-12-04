@@ -1,3 +1,4 @@
+using R3;
 using Cysharp.Threading.Tasks;
 using System;
 using System.Collections.Generic;
@@ -41,6 +42,16 @@ namespace TF.UI.Battle
         /// Presenterの破棄時に演出を中断する通知元
         /// </summary>
         private readonly CancellationTokenSource _lifeTimeCts = new CancellationTokenSource();
+
+        /// <summary>
+        /// このPresenterが受け取るR3の購読をまとめる。
+        /// </summary>
+        private readonly CompositeDisposable _subscriptions = new CompositeDisposable();
+
+        /// <summary>
+        /// この画面から今操作できるかを通知する。
+        /// </summary>
+        private readonly ReactiveProperty<bool> _canAcceptInput = new ReactiveProperty<bool>(false);
 
         /// <summary>
         /// 選択中のコマンド。未選択の場合はnull
@@ -115,10 +126,64 @@ namespace TF.UI.Battle
             _view.CancelRequested += HandleCancelRequested;
             _isInitialized = true;
 
-            _view.Render(_model.CurrentState);
+            // 操作可否の現在値を受け取り、以後の変化を表示へ渡す。
+            _canAcceptInput
+                .Subscribe(_view.SetInputEnabled)
+                .AddTo(_subscriptions);
+
+            // 最初に現在の状態を受け取り、その後も変更を受け取る。
+            _model.StateChanged
+                .Subscribe(HandleStateChanged)
+                .AddTo(_subscriptions);
+
+            // 自分のHPから、警告するかどうかを取り出す。
+            _model.StateChanged
+                .Select(state => state.FirstCombatant.Hp > 0
+                    && (long)state.FirstCombatant.Hp * 4 <= state.FirstCombatant.MaxHp)
+                .DistinctUntilChanged()
+                .Subscribe(isLowHp =>
+                {
+                    UnityEngine.Debug.Log($"自分のHP警告: {isLowHp}");
+                    _view.SetLowHpWarning(isLowHp);
+                })
+                .AddTo(_subscriptions);
+
+            // 相手のHP警告も、値が切り替わった場合だけ表示とログへ渡す。
+            _model.StateChanged
+                .Select(state => state.SecondCombatant.Hp > 0
+                    && (long)state.SecondCombatant.Hp * 4 <= state.SecondCombatant.MaxHp)
+                .DistinctUntilChanged()
+                .Subscribe(isLowHp =>
+                {
+                    UnityEngine.Debug.Log($"相手のHP警告: {isLowHp}");
+                    _view.SetOpponentLowHpWarning(isLowHp);
+                })
+                .AddTo(_subscriptions);
+
+            // 双方のHPが同じ場合は、HP用のログを繰り返さない。
+            _model.StateChanged
+                .Select(state => $"自分HP: {state.FirstCombatant.Hp} / 相手HP: {state.SecondCombatant.Hp}")
+                .DistinctUntilChanged()
+                .Subscribe(message => UnityEngine.Debug.Log(message))
+                .AddTo(_subscriptions);
+
             _view.SetSelectedCommand(_selectedCommand);
-            RefreshInput();
             return true;
+        }
+
+        /// <summary>
+        /// HP・エネルギー・ターンを表示し、操作の条件を更新する。
+        /// </summary>
+        /// <param name="state">通知された現在の戦闘状態</param>
+        private void HandleStateChanged(BattleState state)
+        {
+            if (_isDisposed || state == null)
+            {
+                return;
+            }
+
+            _view.Render(state);
+            RefreshInput();
         }
 
         /// <summary>
@@ -184,7 +249,7 @@ namespace TF.UI.Battle
             }
 
             _isExecuting = true;
-            _view.SetInputEnabled(false);
+            _canAcceptInput.Value = false;
 
             // 実行できない指示では演出を開始しない
             if (!_flow.TryExecute(request, out BattleResult result))
@@ -213,7 +278,6 @@ namespace TF.UI.Battle
             }
 
             // 演出が中断されても、確定済みの状態は維持
-            _view.Render(_model.CurrentState);
 
             if (!_flow.TryCompleteEffects(result))
             {
@@ -264,12 +328,8 @@ namespace TF.UI.Battle
             }
 
             _view.SetSelectedCommand(_selectedCommand);
-            _view.SetInputEnabled(CanAcceptPlayerInput);
+            _canAcceptInput.Value = CanAcceptPlayerInput;
 
-            // TODO LESSON04-02: R3で操作できるかどうかの変化を購読し、再表示時の重複購読を防ぐ。
-            // 第4回・2〜3コマ目: HP・エネルギー・操作可否の変化を購読し、Viewの表示へ反映する。
-            // 購読は初期化時に1回だけ開始する。RefreshInputが呼ばれるたびに追加しない。
-            // 第4回・4コマ目: HPが少ない場合の警告表示を購読から追加する。
         }
 
         /// <summary>
@@ -277,8 +337,6 @@ namespace TF.UI.Battle
         /// </summary>
         public void Dispose()
         {
-            // TODO LESSON04-03: 追加したR3の購読も、この所有者の終了時に解放する。
-            // 第4回・3コマ目: 購読をまとめて保持し、Dispose時に解除する。再戦で前の購読を残さない。
             if (_isDisposed)
             {
                 return;
@@ -293,6 +351,10 @@ namespace TF.UI.Battle
                 _view.CancelRequested -= HandleCancelRequested;
                 _isInitialized = false;
             }
+
+            // Viewへの受け取りを先に止めてから、通知元を終了する。
+            _subscriptions.Dispose();
+            _canAcceptInput.Dispose();
 
             _lifeTimeCts?.Cancel();
 

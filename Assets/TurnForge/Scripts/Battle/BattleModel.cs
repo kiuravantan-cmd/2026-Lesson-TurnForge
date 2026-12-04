@@ -1,14 +1,15 @@
+using System;
+using R3;
 using TF.Battle.Commands;
 using TF.Battle.Models;
 using TF.Battle.Rules;
-using UnityEngine.Events;
 
 namespace TF.Battle
 {
     /// <summary>
     /// 現在のHPや行動する番を覚えておき、行動後のデータに更新する
     /// </summary>
-    public sealed class BattleModel
+    public sealed class BattleModel : IDisposable
     {
         /// <summary>
         /// 行動の確認と状態の計算を担当するルール
@@ -18,25 +19,32 @@ namespace TF.Battle
         /// <summary>
         /// 現在の戦闘状態
         /// </summary>
-        private BattleState  _currentState;
+        private readonly ReactiveProperty<BattleState> _currentState;
+
+        /// <summary>
+        /// このModelが終了したか。
+        /// </summary>
+        private bool _isDisposed;
         
         /// <summary>
         /// 現在の戦闘状態（プロパティ）
         /// </summary>
-        public BattleState CurrentState => _currentState;
+        public BattleState CurrentState => _currentState.Value;
 
         /// <summary>
-        /// 実行できる行動の結果を適用した後に通知
+        /// 外から値を設定できない、状態の通知元。
         /// </summary>
-        public event UnityAction<BattleResult> ActionResolved;
+        public ReadOnlyReactiveProperty<BattleState> StateChanged => _currentState;
         
         /// <summary>
         /// 戦闘ルールと初期状態を受け取る
         /// </summary>
+        /// <param name="rules">行動の条件と効果を計算するルール</param>
+        /// <param name="initialState">新規開始または復元済みの戦闘状態</param>
         public BattleModel(BattleRules rules, BattleState initialState)
         {
             _rules = rules;
-            _currentState = initialState;
+            _currentState = new ReactiveProperty<BattleState>(initialState);
         }
 
         /// <summary>
@@ -46,44 +54,52 @@ namespace TF.Battle
         /// <param name="command">確認するコマンド</param>
         public bool CanExecute(BattleSide actor, BattleCommand command)
         {
-            if (_rules == null || _currentState == null)
+            if (_isDisposed || _rules == null || CurrentState == null)
             {
                 return false;
             }
 
             // 現在のターン番号を使って確認用の指示を作成
-            var request = new BattleActionRequest(actor, _currentState.TurnNumber, command);
+            var request = new BattleActionRequest(actor, CurrentState.TurnNumber, command);
 
-            return _rules.CanExecute(_currentState, request);
+            return _rules.CanExecute(CurrentState, request);
         }
 
+        /// <summary>
+        /// 行動が成立した場合だけ現在状態を置き換え、購読先へ通知する。
+        /// </summary>
+        /// <param name="request">実行する行動の指示</param>
+        /// <param name="result">成立した行動の結果</param>
         public bool TryExecute(BattleActionRequest request, out BattleResult result)
         {
             result = null;
-            // TODO LESSON01-04: ルールへ処理を委ね、成功時だけ現在状態を置き換える。
-            // 第1回・2コマ目: Rules.TryExecuteが成功した場合だけNextStateを_currentStateへ採用する。
-            // その後ActionResolvedを通知する。失敗時は状態を置き換えず、通知もしない。
-            // 現在状態を更新した後にActionResolvedで結果を通知する。
-            // 実行できない指示では現在状態を変更しない。
-            if (request == null || _rules == null || _currentState == null)
+            if (_isDisposed || request == null || _rules == null || CurrentState == null)
             {
                 return false;
             }
 
-            if (!_rules.TryExecute(_currentState, request, out result))
+            if (!_rules.TryExecute(CurrentState, request, out result))
             {
                 return false;
             }
 
-            _currentState = result.NextState;
-            ActionResolved?.Invoke(result);
+            // Valueの置き換えで、状態の更新と通知を行う。
+            _currentState.Value = result.NextState;
             return true;
+        }
 
-            // TODO LESSON04-01: R3による状態通知へ移行し、購読の所有者と寿命を決める。
-            // 第4回・1〜2コマ目: 現在状態の通知元をR3で用意し、成功時にNextStateを通知する。
-            // 変更前の状態を保持する設計は維持し、購読側から状態を直接変更させない。
-            // 通知元を戦闘単位で所有し、終了時に解放する。導入前のイベントとの二重通知を避ける。
-            return false;
+        /// <summary>
+        /// このModelの状態通知を終了する。
+        /// </summary>
+        public void Dispose()
+        {
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            _isDisposed = true;
+            _currentState.Dispose();
         }
     }
 }

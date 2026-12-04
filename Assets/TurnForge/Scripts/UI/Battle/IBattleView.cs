@@ -17,9 +17,9 @@ namespace TF.UI.Battle
     ///    ↓
     /// ConfirmRequested → FlowControllerで実行
     ///    ↓
-    /// PlayResultAsync → 演出完了を待つ
+    /// Modelの状態通知 → Renderで確定状態を表示
     ///    ↓
-    /// Render → 確定状態を表示
+    /// PlayResultAsync → 結果文を表示し、演出完了を待つ
     ///    ↓ 
     /// TryCompleteEffects → 次の受付または終了
     /// </summary>
@@ -44,6 +44,18 @@ namespace TF.UI.Battle
         /// HP・エネルギー・行動する番などを指定された状態で表示
         /// </summary>
         void Render(BattleState state);
+
+        /// <summary>
+        /// 自分のHPが少ないときの警告表示を切り替える。
+        /// </summary>
+        /// <param name="isLowHp">HPが少ないときにtrue</param>
+        void SetLowHpWarning(bool isLowHp);
+
+        /// <summary>
+        /// 相手のHPが少ないときの警告表示を切り替える。
+        /// </summary>
+        /// <param name="isLowHp">HPが少ないときにtrue</param>
+        void SetOpponentLowHpWarning(bool isLowHp);
         
         /// <summary>
         /// 戦闘操作全体の受付を切り替える
