@@ -643,6 +643,8 @@ namespace TF.Composition
                 _battlePresenter = null;
             }
 
+            _battleModel?.Dispose();
+
             _battleFlow = null;
             _battleModel = null;
         }

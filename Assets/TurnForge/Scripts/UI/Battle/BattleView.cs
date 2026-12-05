@@ -93,6 +93,9 @@ namespace TF.UI.Battle
         /// </summary>
         private readonly HashSet<BattleCommand> _availableCommands = new HashSet<BattleCommand>();
 
+        private Color _normalFirstStatusColor;
+        private Color _normalSecondStatusColor;
+
         /// <summary>
         /// コマンドが選択されたときに通知
         /// </summary>
@@ -107,6 +110,19 @@ namespace TF.UI.Battle
         /// 選択中のコマンドの取り消し操作を通知
         /// </summary>
         public event UnityAction CancelRequested;
+
+        private void Awake()
+        {
+            if (_firstStatus != null)
+            {
+                _normalFirstStatusColor = _firstStatus.color;
+            }
+
+            if (_secondStatus != null)
+            {
+                _normalSecondStatusColor = _secondStatus.color;
+            }
+        }
 
         /// <summary>
         /// ボタン操作の購読を開始
@@ -145,6 +161,22 @@ namespace TF.UI.Battle
             if (state.TurnNumber == 1 && !state.IsFinished)
             {
                 SetText(_resultText, string.Empty);
+            }
+        }
+
+        public void SetLowHpWarning(bool isLowHp)
+        {
+            if (_firstStatus != null)
+            {
+                _firstStatus.color = isLowHp ? Color.red : _normalFirstStatusColor;
+            }
+        }
+
+        public void SetOpponentLowHpWarning(bool isLowHp)
+        {
+            if (_secondStatus != null)
+            {
+                _secondStatus.color = isLowHp ? Color.red : _normalSecondStatusColor;
             }
         }
 
@@ -193,8 +225,6 @@ namespace TF.UI.Battle
         {
             if (!token.IsCancellationRequested && result?.NextState != null)
             {
-                // 第1回の確認に必要な即時表示は講師基盤として提供する。
-                Render(result.NextState);
                 SetText(_resultText, message ?? string.Empty);
             }
 

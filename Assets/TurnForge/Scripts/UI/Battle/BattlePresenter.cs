@@ -9,6 +9,8 @@ using TF.Battle.Flow;
 using TF.Battle.Models;
 using TF.GameFlow;
 using UnityEngine.Events;
+using R3;
+using System.Diagnostics;
 
 namespace TF.UI.Battle
 {
@@ -41,6 +43,16 @@ namespace TF.UI.Battle
         /// Presenterの破棄時に演出を中断する通知元
         /// </summary>
         private readonly CancellationTokenSource _lifeTimeCts = new CancellationTokenSource();
+
+        /// <summary>
+        /// R3の購読をまとめる
+        /// </summary>
+        private readonly CompositeDisposable _subscriptions = new CompositeDisposable();
+
+        /// <summary>
+        /// 今操作できるか
+        /// </summary>
+        private readonly ReactiveProperty<bool> _canAcceptInput = new ReactiveProperty<bool>(false);
 
         /// <summary>
         /// 選択中のコマンド。未選択の場合はnull
@@ -115,10 +127,48 @@ namespace TF.UI.Battle
             _view.CancelRequested += HandleCancelRequested;
             _isInitialized = true;
 
-            _view.Render(_model.CurrentState);
+            _canAcceptInput.Subscribe(_view.SetInputEnabled).AddTo(_subscriptions);
+            _model.StateChanged.Subscribe(HandleStateChanged).AddTo(_subscriptions);
+
+            _model.StateChanged
+                .Select(state => state.FirstCombatant.Hp > 0
+                              && state.FirstCombatant.Hp * 4 <= state.FirstCombatant.MaxHp)
+                .DistinctUntilChanged()
+                .Subscribe(isLowHp => {
+                    _view.SetLowHpWarning(isLowHp);
+                    UnityEngine.Debug.Log($"自分のHPの警告:{isLowHp}");
+                })
+                .AddTo(_subscriptions);
+
+            _model.StateChanged
+                .Select(state => state.SecondCombatant.Hp > 0
+                              && state.SecondCombatant.Hp * 4 <= state.SecondCombatant.MaxHp)
+                .DistinctUntilChanged()
+                .Subscribe(isLowHp => {
+                    _view.SetOpponentLowHpWarning(isLowHp);
+                    UnityEngine.Debug.Log($"相手のHPの警告:{isLowHp}");
+                })
+                .AddTo(_subscriptions);
+
+            _model.StateChanged
+                .Select(state => $"自分のHP:{state.FirstCombatant.Hp}/相手のHP:{state.SecondCombatant.Hp}")
+                .DistinctUntilChanged()
+                .Subscribe(message => UnityEngine.Debug.Log(message))
+                .AddTo(_subscriptions);
+
             _view.SetSelectedCommand(_selectedCommand);
-            RefreshInput();
             return true;
+        }
+
+        private void HandleStateChanged(BattleState state)
+        {
+            if (_isDisposed || state == null)
+            {
+                return;
+            }
+
+            _view.Render(state);
+            RefreshInput();
         }
 
         /// <summary>
@@ -184,7 +234,8 @@ namespace TF.UI.Battle
             }
 
             _isExecuting = true;
-            _view.SetInputEnabled(false);
+
+            _canAcceptInput.Value = false;
 
             // 実行できない指示では演出を開始しない
             if (!_flow.TryExecute(request, out BattleResult result))
@@ -211,9 +262,6 @@ namespace TF.UI.Battle
                 _lifeTimeCts?.Dispose();
                 return false;
             }
-
-            // 演出が中断されても、確定済みの状態は維持
-            _view.Render(_model.CurrentState);
 
             if (!_flow.TryCompleteEffects(result))
             {
@@ -264,12 +312,8 @@ namespace TF.UI.Battle
             }
 
             _view.SetSelectedCommand(_selectedCommand);
-            _view.SetInputEnabled(CanAcceptPlayerInput);
 
-            // TODO LESSON04-02: R3で操作できるかどうかの変化を購読し、再表示時の重複購読を防ぐ。
-            // 第4回・2〜3コマ目: HP・エネルギー・操作可否の変化を購読し、Viewの表示へ反映する。
-            // 購読は初期化時に1回だけ開始する。RefreshInputが呼ばれるたびに追加しない。
-            // 第4回・4コマ目: HPが少ない場合の警告表示を購読から追加する。
+            _canAcceptInput.Value = CanAcceptPlayerInput;
         }
 
         /// <summary>
@@ -293,6 +337,8 @@ namespace TF.UI.Battle
                 _view.CancelRequested -= HandleCancelRequested;
                 _isInitialized = false;
             }
+
+            _subscriptions.Dispose();
 
             _lifeTimeCts?.Cancel();
 

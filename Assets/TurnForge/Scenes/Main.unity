@@ -1049,6 +1049,30 @@ PrefabInstance:
       propertyPath: m_AnchoredPosition.y
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 1474311406083119346, guid: 2e59f3f9cbf152544882571e3e58148a, type: 3}
+      propertyPath: m_AnchorMax.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1474311406083119346, guid: 2e59f3f9cbf152544882571e3e58148a, type: 3}
+      propertyPath: m_AnchorMin.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1474311406083119346, guid: 2e59f3f9cbf152544882571e3e58148a, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1474311406083119346, guid: 2e59f3f9cbf152544882571e3e58148a, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1474311406083119346, guid: 2e59f3f9cbf152544882571e3e58148a, type: 3}
+      propertyPath: m_AnchoredPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1474311406083119346, guid: 2e59f3f9cbf152544882571e3e58148a, type: 3}
+      propertyPath: m_AnchoredPosition.y
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 2423072239151544785, guid: 2e59f3f9cbf152544882571e3e58148a, type: 3}
       propertyPath: m_AnchorMax.y
       value: 0

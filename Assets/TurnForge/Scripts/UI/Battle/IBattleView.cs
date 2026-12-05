@@ -70,5 +70,9 @@ namespace TF.UI.Battle
         /// <param name="command">対象のコマンド</param>
         /// <param name="enabled">実行条件を満たしているか</param>
         void SetCommandEnabled(BattleCommand command, bool enabled);
+
+        void SetLowHpWarning(bool isLowHp);
+
+        void SetOpponentLowHpWarning(bool isLowHp);
     }
 }
